@@ -793,6 +793,7 @@ The response must be a single JSON object with exactly these fields:
 {
   "demo_title": "",
   "content_type_suggestion": "",
+  "journey_stage_suggestion": "",
   "description_without_gid": "",
   "description_for_seo": "",
   "language_suggestions": [],
@@ -857,6 +858,11 @@ SEO rules:
 
 Important field rules:
 - Do not decide content_type_suggestion. Return an empty string for content_type_suggestion. The creator must choose Content Type.
+- For journey_stage_suggestion, choose only from the allowed Journey Stage options (Discover, Learn, Evaluate) based on the demo's primary purpose:
+  * Discover: Demos that introduce products, showcase capabilities, or raise awareness (e.g., product overviews, feature highlights, what's new)
+  * Learn: Demos that teach how to use features, explain concepts, or provide technical education (e.g., configuration walkthroughs, how-to guides, best practices)
+  * Evaluate: Demos that help users assess product fit, compare solutions, or make decisions (e.g., proof of concept, migration scenarios, ROI demonstrations)
+- If Journey Stage cannot be determined from the guide content, add "journey_stage_suggestion" to fields_needing_creator_confirmation.
 - Do not decide vertical_suggestion. Return an empty string for vertical_suggestion. The creator must choose the Vertical.
 - Do not decide event_or_project_suggestion. Return an empty string for event_or_project_suggestion. The creator must choose the Event or Project.
 - Do not make a group_suggestion. Return an empty string for group_suggestion. The creator must decide grouping manually.
@@ -868,10 +874,10 @@ Important field rules:
 ${isYouTube
   ? '- Do NOT generate primary_topic_suggestion or other_topics_suggestion for YouTube videos. Return empty string and empty array respectively. Topics are only used for interactive demos.'
   : '- For primary_topic_suggestion, choose only from the allowed Topic options.\n- For other_topics_suggestion, choose zero or more values only from the allowed Topic options.'}
-- For tdp_suggestion, choose only from the allowed Technology Decision Point options.
-- For sales_tactic_suggestion, choose only from the allowed Sales Tactic options.
-- For marketing_program_suggestion, choose only from the allowed Marketing Program options.
-- If there is not enough evidence, choose "N/A" where available and add the field name to fields_needing_creator_confirmation.
+- For tdp_suggestion, choose only from the allowed Technology Decision Point options. If there is insufficient evidence for a specific TDP, use "Needs mapping" and add "tdp_suggestion" to fields_needing_creator_confirmation.
+- For sales_tactic_suggestion, choose only from the allowed Sales Tactic options. If there is insufficient evidence for a specific Sales Tactic, use "Needs mapping" and add "sales_tactic_suggestion" to fields_needing_creator_confirmation.
+- For marketing_program_suggestion, choose only from the allowed Marketing Program options. If there is insufficient evidence for a specific Marketing Program, use "Needs mapping" and add "marketing_program_suggestion" to fields_needing_creator_confirmation.
+- Use "N/A" only when the field is genuinely not applicable (e.g., a general product overview that does not align with any specific TDP). "Needs mapping" means you lack sufficient evidence to determine the correct value.
 - Do not create new taxonomy values.
 - Do not use CTA links found in the guide page.
 - For cta_link_suggestions, choose exactly 3 links from the approved CTA link catalog below.
@@ -883,12 +889,12 @@ ${isYouTube
 
 field_confidence rules:
 - Return a "field_confidence" object where each key is a field name and the value is "high", "medium", or "low".
-- Include confidence for: demo_title, description_without_gid, description_for_seo, language_suggestions, seo_keywords, primary_product_suggestion, other_products_suggestion, ${isYouTube ? '' : 'primary_topic_suggestion, other_topics_suggestion, '}tdp_suggestion, sales_tactic_suggestion, marketing_program_suggestion, cta_link_suggestions, tour_highlights.
+- Include confidence for: demo_title, journey_stage_suggestion, description_without_gid, description_for_seo, language_suggestions, seo_keywords, primary_product_suggestion, other_products_suggestion, ${isYouTube ? '' : 'primary_topic_suggestion, other_topics_suggestion, '}tdp_suggestion, sales_tactic_suggestion, marketing_program_suggestion, cta_link_suggestions, tour_highlights.
 - "high" = strong direct evidence from guide text and screenshots.
 - "medium" = reasonable inference but some assumptions were made.
 - "low" = weak or no evidence, best guess or taxonomy fallback used.
 - Do not include confidence for content_type_suggestion, group_suggestion, vertical_suggestion, or event_or_project_suggestion.
-- If a field uses a fallback value like "N/A" or "No", its confidence should be "low" unless the guide clearly supports that answer.
+- If a field uses a fallback value like "N/A", "Needs mapping", or "No", its confidence should be "low" unless the guide clearly supports that answer.
 
 AI generation details rules:
 * confidence_notes will be shown in the "How this draft was generated" section.
@@ -927,6 +933,9 @@ ${toCtaCatalogText(CTA_LINK_CATALOG)}
 
 Allowed Content Type options:
 ${toOptionList(FIELD_OPTIONS.contentTypes)}
+
+Allowed Journey Stage options:
+${toOptionList(FIELD_OPTIONS.journeyStages)}
 
 Allowed Language options:
 ${toOptionList(FIELD_OPTIONS.languages)}
@@ -1103,6 +1112,7 @@ function normalizeDraft(draft) {
   return {
     demo_title: draft.demo_title || '',
     content_type_suggestion: '',
+    journey_stage_suggestion: draft.journey_stage_suggestion || '',
     description_without_gid: draft.description_without_gid || draft.description_with_gid || '',
     description_for_seo: draft.description_for_seo || '',
     language_suggestions: normalizeStringArray(draft.language_suggestions || draft.language_suggestion),

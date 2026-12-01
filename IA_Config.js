@@ -22,6 +22,10 @@ const STATUS_TRACKER_COLUMNS = {
   PRIMARY_TOPIC: 'Primary Topic',
   TOPIC: 'Topic',
   CONTENT_TYPE: 'Content Type',
+  ASSET_TYPE: 'Asset Type',
+  AI_VIDEO_SUBTYPE: 'AI Video Subtype',
+  JOURNEY_STAGE: 'Journey Stage',
+  TAXONOMY_MAPPING_NOTES: 'Taxonomy Mapping Notes',
   CREATOR_NAME: 'Creator Name',
   REQUESTOR_NAME: 'Requestor Name',
   CREATOR_EMAIL: 'Creator Email',
@@ -202,6 +206,24 @@ function normalizeActionStatus_(status) {
 }
 
 const FIELD_OPTIONS = {
+  assetTypes: [
+    'Interactive Demo',
+    'AI Video'
+  ],
+
+  aiVideoSubtypes: [
+    'NA',
+    'Arcade AI Video',
+    'Synthetic Video',
+    'Other AI-Generated Video'
+  ],
+
+  journeyStages: [
+    'Discover',
+    'Learn',
+    'Evaluate'
+  ],
+
   contentTypes: [
     'Business Intro',
     'Technical Walkthrough',
@@ -314,7 +336,8 @@ const FIELD_OPTIONS = {
     'Application Platform',
     'Mission Critical IT Automation',
     'AI Platform',
-    'N/A'
+    'N/A',
+    'Needs mapping'
   ],
 
   salesTactics: [
@@ -338,7 +361,8 @@ const FIELD_OPTIONS = {
     'AI Platform - Private AI',
     'AI Platform - Operationalize AI',
     'AI Platform - Multi-architecture AI Deployment',
-    'N/A'
+    'N/A',
+    'Needs mapping'
   ],
 
   marketingPrograms: [
@@ -351,7 +375,8 @@ const FIELD_OPTIONS = {
     'Automation Campaign - Getting Started with AAP',
     'Adopt & Scale AI Campaign - Operationalize AI with RHOAI',
     'Adopt & Scale AI Campaign - Getting Started with Gen AI with RHEL AI',
-    'N/A'
+    'N/A',
+    'Needs mapping'
   ],
 
   yesNo: [
@@ -361,6 +386,9 @@ const FIELD_OPTIONS = {
 };
 
 const FIELD_TO_OPTIONS_ = {
+  'Asset Type': 'assetTypes',
+  'AI Video Subtype': 'aiVideoSubtypes',
+  'Journey Stage': 'journeyStages',
   'Content Type': 'contentTypes',
   'Creator Team': 'creatorTeams',
   'Quarter': 'quarters',
