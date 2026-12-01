@@ -42,7 +42,9 @@
 /* High confidence does not mean verified - removed visual treatment */
 .confidence-medium { border-left: 3px solid #f59e0b !important; }
 .confidence-low { border-left: 3px solid #f59e0b !important; }
-/* Removed yellow background for incomplete fields - show validation errors instead */
+
+/* Subtle pale-yellow background for required fields needing creator input */
+.needs-input { background: #fefce8 !important; }
 
 .review-banner {
   border-radius: 8px; margin: 0 0 18px 0;
@@ -176,6 +178,21 @@
       outline: none;
       border-color: #6d28d9;
       box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.1);
+    }
+
+    /* Ensure populated URL inputs and autofill use neutral background */
+    input:-webkit-autofill,
+    input:-webkit-autofill:hover,
+    input:-webkit-autofill:focus {
+      -webkit-box-shadow: 0 0 0 1000px #fff inset !important;
+      box-shadow: 0 0 0 1000px #fff inset !important;
+      background-color: #fff !important;
+    }
+
+    /* Populated fields should not have needs-input background */
+    input:not(:placeholder-shown):not(.needs-input),
+    textarea:not(:placeholder-shown):not(.needs-input) {
+      background: #fff;
     }
 
 
@@ -972,7 +989,11 @@
         || document.getElementById('distPublicSite').checked
         || document.getElementById('distEventCampaigns').checked
         || document.getElementById('distNone').checked;
-      // Removed needs-input class - show validation errors instead of persistent yellow background
+      if (anyChecked) {
+        group.classList.remove('needs-input');
+      } else {
+        group.classList.add('needs-input');
+      }
     }
 
     function toggleOtherFields() {
@@ -1412,12 +1433,37 @@ const CREATOR_REQUIRED_FIELDS = [
 ];
 
 function highlightEmptyRequired() {
-  // Removed needs-input highlighting - validation errors shown on submit instead
+  CREATOR_REQUIRED_FIELDS.forEach(function(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!el.value || el.value.trim() === '') {
+      el.classList.add('needs-input');
+    } else {
+      el.classList.remove('needs-input');
+    }
+  });
   updateDistChannelHighlight();
 }
 
 function attachRequiredFieldListeners() {
-  // Removed needs-input class toggling - show validation errors instead of persistent yellow
+  CREATOR_REQUIRED_FIELDS.forEach(function(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', function() {
+      if (el.value && el.value.trim() !== '') {
+        el.classList.remove('needs-input');
+      } else {
+        el.classList.add('needs-input');
+      }
+    });
+    el.addEventListener('change', function() {
+      if (el.value && el.value.trim() !== '') {
+        el.classList.remove('needs-input');
+      } else {
+        el.classList.add('needs-input');
+      }
+    });
+  });
 }
 
 function clearConfidenceMarks() {
