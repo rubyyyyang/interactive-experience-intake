@@ -2017,9 +2017,11 @@ try {
 
         const draft = data.draft;
 
-        // Content Type optional for YouTube, default Technical Walkthrough for Arcade
+        // Content Type optional for YouTube (AI suggestion if provided), default Technical Walkthrough for Arcade
         if (!window._isYouTube) {
           setSelectValue('contentType', 'Technical Walkthrough');
+        } else if (draft.content_type_suggestion) {
+          setSelectValue('contentType', draft.content_type_suggestion);
         }
         document.getElementById('contentTypeOther').value = '';
 

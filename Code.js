@@ -1690,12 +1690,14 @@ function submitYouTubeToResponses_(payload) {
       : form.ctaLink || '';
 
     // Determine publication eligibility
-    // Public, already-hosted content (not upcoming) can be Published
-    // Unlisted, upcoming, or live content remains non-discoverable (Received)
+    // Requires: public source + non-upcoming + creator-confirmed "The Interact Hub" destination
+    var hasInteractHub = Array.isArray(form.distributionChannels) &&
+      form.distributionChannels.indexOf('The Interact Hub') > -1;
     var isEligibleForPublication =
       sourceMetadata.privacyStatus === 'public' &&
       sourceMetadata.liveBroadcastContent !== 'upcoming' &&
-      sourceMetadata.liveBroadcastContent !== 'live';
+      sourceMetadata.liveBroadcastContent !== 'live' &&
+      hasInteractHub;
 
     var status = isEligibleForPublication ? 'Published' : 'Received';
     var statusPublishedTimestamp = isEligibleForPublication ? submittedAt : '';
@@ -1810,11 +1812,25 @@ function validateYouTubeSubmission_(form, videoId) {
   // Required content fields
   if (!form.demoTitle || !form.demoTitle.trim()) errors.push('Video Title is required');
   if (!form.descriptionWithoutGid && !form.descriptionWithGid) errors.push('Description is required');
-  if (!form.journeyStage || !form.journeyStage.trim()) errors.push('Journey Stage is required');
+  if (!form.journeyStage || !form.journeyStage.trim()) {
+    errors.push('Journey Stage is required');
+  } else {
+    var allowedJourneyStages = ['Discover', 'Learn', 'Evaluate'];
+    if (allowedJourneyStages.indexOf(form.journeyStage) === -1) {
+      errors.push('Invalid Journey Stage. Must be Discover, Learn, or Evaluate');
+    }
+  }
   if (!form.primaryProduct || !form.primaryProduct.trim()) errors.push('Primary Product is required');
 
   // Required YouTube fields
-  if (!form.youtubeFormat || !form.youtubeFormat.trim()) errors.push('Video Format is required');
+  if (!form.youtubeFormat || !form.youtubeFormat.trim()) {
+    errors.push('Video Format is required');
+  } else {
+    var allowedFormats = ['Video', 'Short', 'Livestream'];
+    if (allowedFormats.indexOf(form.youtubeFormat) === -1) {
+      errors.push('Invalid Video Format. Must be Video, Short, or Livestream');
+    }
+  }
   if (!form.arcadeUrl || !form.arcadeUrl.trim()) errors.push('YouTube URL is required');
 
   // Destination channels

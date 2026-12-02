@@ -180,7 +180,7 @@ try {
         primaryProduct: 'Red Hat Enterprise Linux',
         youtubeFormat: 'Video',
         arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-        distributionChannels: ['Interact Hub'],
+        distributionChannels: ['The Interact Hub'],
         language: ['English'],
         ctaLinks: []
       },
@@ -263,7 +263,7 @@ try {
         primaryProduct: 'Red Hat Enterprise Linux',
         youtubeFormat: 'Video',
         arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-        distributionChannels: ['Interact Hub'],
+        distributionChannels: ['The Interact Hub'],
         language: ['English'],
         ctaLinks: []
       },
@@ -350,6 +350,279 @@ try {
   passed++;
 } catch (e) {
   console.error(`✗ Test 3 failed: ${e.message}`);
+  failed++;
+}
+
+// Test 4: Unlisted video receives non-discoverable status
+console.log('\nTest 4: Unlisted video receives non-discoverable status');
+try {
+  mockSpreadsheet.data = [];
+  mockLock.acquired = false;
+
+  mockYouTubeAPI['abc12345678'] = {
+    snippet: {
+      title: 'Unlisted Test',
+      description: 'Test',
+      channelTitle: 'Test Channel',
+      channelId: 'UC1234567890',
+      publishedAt: '2026-11-15T14:30:00Z',
+      defaultLanguage: 'en',
+      liveBroadcastContent: 'none'
+    },
+    contentDetails: { duration: 'PT3M00S' },
+    status: { privacyStatus: 'unlisted' },
+    liveStreamingDetails: null
+  };
+
+  const context = { ...mockGlobals };
+  const script = `
+    ${configSource}
+    ${extractFunction(codeSource, 'getTargetSpreadsheet')}
+    ${extractFunction(codeSource, 'stripFormulaPrefix')}
+    ${extractFunction(codeSource, 'extractYouTubeVideoId')}
+    ${extractFunction(codeSource, 'ytParseDuration')}
+    ${extractFunction(codeSource, 'ytFormatDuration')}
+    ${extractFunction(codeSource, 'ytGetQuarter')}
+    ${extractFunction(codeSource, 'detectYouTubeFormat')}
+    ${extractFunction(codeSource, 'normalizeYouTubeLanguageCode')}
+    ${extractFunction(codeSource, 'validateYouTubeSubmission')}
+    ${extractFunction(codeSource, 'fetchYouTubeSourceMetadata')}
+    ${extractFunction(codeSource, 'verifyYouTubeSourceEligibility')}
+    ${extractFunction(codeSource, 'notifyYouTubeViaWebhook')}
+    ${extractFunction(codeSource, 'submitYouTubeToResponses')}
+
+    submitYouTubeToResponses_({
+      form: {
+        email: 'test@redhat.com',
+        creatorName: 'Test Creator',
+        creatorTeams: 'Platform',
+        demoTitle: 'Test Demo',
+        descriptionWithoutGid: 'Test description',
+        journeyStage: 'Discover',
+        primaryProduct: 'Red Hat Enterprise Linux',
+        youtubeFormat: 'Video',
+        arcadeUrl: 'https://www.youtube.com/watch?v=abc12345678',
+        distributionChannels: ['The Interact Hub'],
+        language: ['English'],
+        ctaLinks: []
+      },
+      extractedGuide: {
+        isYouTube: true,
+        sourceUrl: 'https://www.youtube.com/watch?v=abc12345678'
+      },
+      aiMeta: {}
+    });
+  `;
+
+  vm.createContext(context);
+  vm.runInContext(script, context);
+
+  const row = mockSpreadsheet.data[0];
+  const getCell = (header) => row[mockSpreadsheet.headers.indexOf(header)];
+
+  if (getCell('Status') !== 'Received') {
+    throw new Error(`Expected Status: Received for unlisted, got ${getCell('Status')}`);
+  }
+
+  console.log('✓ Test 4 passed: Unlisted video receives Status: Received');
+  passed++;
+} catch (e) {
+  console.error(`✗ Test 4 failed: ${e.message}`);
+  failed++;
+}
+
+// Test 5: Non-Hub destination receives non-discoverable status
+console.log('\nTest 5: Non-Hub destination receives non-discoverable status');
+try {
+  mockSpreadsheet.data = [];
+  mockLock.acquired = false;
+
+  const context = { ...mockGlobals };
+  const script = `
+    ${configSource}
+    ${extractFunction(codeSource, 'getTargetSpreadsheet')}
+    ${extractFunction(codeSource, 'stripFormulaPrefix')}
+    ${extractFunction(codeSource, 'extractYouTubeVideoId')}
+    ${extractFunction(codeSource, 'ytParseDuration')}
+    ${extractFunction(codeSource, 'ytFormatDuration')}
+    ${extractFunction(codeSource, 'ytGetQuarter')}
+    ${extractFunction(codeSource, 'detectYouTubeFormat')}
+    ${extractFunction(codeSource, 'normalizeYouTubeLanguageCode')}
+    ${extractFunction(codeSource, 'validateYouTubeSubmission')}
+    ${extractFunction(codeSource, 'fetchYouTubeSourceMetadata')}
+    ${extractFunction(codeSource, 'verifyYouTubeSourceEligibility')}
+    ${extractFunction(codeSource, 'notifyYouTubeViaWebhook')}
+    ${extractFunction(codeSource, 'submitYouTubeToResponses')}
+
+    submitYouTubeToResponses_({
+      form: {
+        email: 'test@redhat.com',
+        creatorName: 'Test Creator',
+        creatorTeams: 'Platform',
+        demoTitle: 'Test Demo',
+        descriptionWithoutGid: 'Test description',
+        journeyStage: 'Discover',
+        primaryProduct: 'Red Hat Enterprise Linux',
+        youtubeFormat: 'Video',
+        arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        distributionChannels: ['Red Hat Developers'], // No Hub
+        language: ['English'],
+        ctaLinks: []
+      },
+      extractedGuide: {
+        isYouTube: true,
+        sourceUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      aiMeta: {}
+    });
+  `;
+
+  vm.createContext(context);
+  vm.runInContext(script, context);
+
+  const row = mockSpreadsheet.data[0];
+  const getCell = (header) => row[mockSpreadsheet.headers.indexOf(header)];
+
+  if (getCell('Status') !== 'Received') {
+    throw new Error(`Expected Status: Received for non-Hub, got ${getCell('Status')}`);
+  }
+
+  console.log('✓ Test 5 passed: Non-Hub destination receives Status: Received');
+  passed++;
+} catch (e) {
+  console.error(`✗ Test 5 failed: ${e.message}`);
+  failed++;
+}
+
+// Test 6: Reordered headers still map correctly
+console.log('\nTest 6: Reordered headers still map correctly');
+try {
+  // Swap some headers
+  const originalHeaders = [...mockSpreadsheet.headers];
+  [mockSpreadsheet.headers[0], mockSpreadsheet.headers[5]] = [mockSpreadsheet.headers[5], mockSpreadsheet.headers[0]];
+  mockSpreadsheet.data = [];
+  mockLock.acquired = false;
+
+  const context = { ...mockGlobals };
+  const script = `
+    ${configSource}
+    ${extractFunction(codeSource, 'getTargetSpreadsheet')}
+    ${extractFunction(codeSource, 'stripFormulaPrefix')}
+    ${extractFunction(codeSource, 'extractYouTubeVideoId')}
+    ${extractFunction(codeSource, 'ytParseDuration')}
+    ${extractFunction(codeSource, 'ytFormatDuration')}
+    ${extractFunction(codeSource, 'ytGetQuarter')}
+    ${extractFunction(codeSource, 'detectYouTubeFormat')}
+    ${extractFunction(codeSource, 'normalizeYouTubeLanguageCode')}
+    ${extractFunction(codeSource, 'validateYouTubeSubmission')}
+    ${extractFunction(codeSource, 'fetchYouTubeSourceMetadata')}
+    ${extractFunction(codeSource, 'verifyYouTubeSourceEligibility')}
+    ${extractFunction(codeSource, 'notifyYouTubeViaWebhook')}
+    ${extractFunction(codeSource, 'submitYouTubeToResponses')}
+
+    submitYouTubeToResponses_({
+      form: {
+        email: 'test@redhat.com',
+        creatorName: 'Test Creator',
+        creatorTeams: 'Platform',
+        demoTitle: 'Test Demo',
+        descriptionWithoutGid: 'Test description',
+        journeyStage: 'Discover',
+        primaryProduct: 'Red Hat Enterprise Linux',
+        youtubeFormat: 'Video',
+        arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        distributionChannels: ['The Interact Hub'],
+        language: ['English'],
+        ctaLinks: []
+      },
+      extractedGuide: {
+        isYouTube: true,
+        sourceUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      aiMeta: {}
+    });
+  `;
+
+  vm.createContext(context);
+  vm.runInContext(script, context);
+
+  const row = mockSpreadsheet.data[0];
+  const getCell = (header) => row[mockSpreadsheet.headers.indexOf(header)];
+
+  if (getCell('Video Title') !== 'Test Demo') {
+    throw new Error(`Expected Video Title: Test Demo, got ${getCell('Video Title')}`);
+  }
+  if (getCell('Origin Type') !== 'Intake Form') {
+    throw new Error(`Expected Origin Type: Intake Form, got ${getCell('Origin Type')}`);
+  }
+
+  mockSpreadsheet.headers = originalHeaders; // Restore
+  console.log('✓ Test 6 passed: Reordered headers map correctly');
+  passed++;
+} catch (e) {
+  console.error(`✗ Test 6 failed: ${e.message}`);
+  mockSpreadsheet.headers = originalHeaders; // Restore even on error
+  failed++;
+}
+
+// Test 7: Missing required header throws error
+console.log('\nTest 7: Missing required header throws error');
+try {
+  const originalHeaders = [...mockSpreadsheet.headers];
+  mockSpreadsheet.headers = mockSpreadsheet.headers.slice(0, -5); // Remove last 5 headers
+  mockSpreadsheet.data = [];
+  mockLock.acquired = false;
+
+  const context = { ...mockGlobals };
+  const script = `
+    ${configSource}
+    ${extractFunction(codeSource, 'getTargetSpreadsheet')}
+    ${extractFunction(codeSource, 'stripFormulaPrefix')}
+    ${extractFunction(codeSource, 'extractYouTubeVideoId')}
+    ${extractFunction(codeSource, 'validateYouTubeSubmission')}
+    ${extractFunction(codeSource, 'submitYouTubeToResponses')}
+
+    submitYouTubeToResponses_({
+      form: {
+        email: 'test@redhat.com',
+        creatorName: 'Test Creator',
+        creatorTeams: 'Platform',
+        demoTitle: 'Test Demo',
+        descriptionWithoutGid: 'Test description',
+        journeyStage: 'Discover',
+        primaryProduct: 'Red Hat Enterprise Linux',
+        youtubeFormat: 'Video',
+        arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        distributionChannels: ['The Interact Hub']
+      },
+      extractedGuide: {
+        isYouTube: true,
+        sourceUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      aiMeta: {}
+    });
+  `;
+
+  vm.createContext(context);
+  try {
+    vm.runInContext(script, context);
+    throw new Error('Expected missing header error but submission succeeded');
+  } catch (e) {
+    if (!e.message.includes('Missing required header')) {
+      throw new Error(`Expected "Missing required header" error, got: ${e.message}`);
+    }
+  }
+
+  if (mockSpreadsheet.data.length !== 0) {
+    throw new Error(`Expected 0 rows (missing headers), got ${mockSpreadsheet.data.length}`);
+  }
+
+  mockSpreadsheet.headers = originalHeaders; // Restore
+  console.log('✓ Test 7 passed: Missing required header rejected with zero writes');
+  passed++;
+} catch (e) {
+  console.error(`✗ Test 7 failed: ${e.message}`);
+  mockSpreadsheet.headers = originalHeaders; // Restore
   failed++;
 }
 
