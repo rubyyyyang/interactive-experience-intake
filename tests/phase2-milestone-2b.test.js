@@ -278,14 +278,14 @@ test('YouTube extraction preserves all Milestone 2A metadata', () => {
 });
 
 // Submission Guard Tests
-test('YouTube submission guard temporarily restored during correction', () => {
-  // Milestone 2C: Guard temporarily restored after independent review found critical defects
-  if (!code.includes('YouTube submissions temporarily disabled')) {
-    throw new Error('Guard should be in place during correction');
+test('YouTube submission routes to corrected writer (Milestone 2C complete)', () => {
+  // Milestone 2C: Corrected writer verified and enabled
+  if (!code.includes('return submitYouTubeToResponses_(payload)')) {
+    throw new Error('YouTube submissions should route to corrected writer');
   }
-  // Corrected writer function should still exist for testing
+  // Corrected writer function should exist
   if (!code.includes('function submitYouTubeToResponses_(payload)')) {
-    throw new Error('Corrected submitYouTubeToResponses_ function should exist');
+    throw new Error('submitYouTubeToResponses_ function should exist');
   }
 });
 

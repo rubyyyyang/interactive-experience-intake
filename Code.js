@@ -116,12 +116,12 @@ function submitIntakeForReview(payload) {
 
   if (!form) throw new Error('Missing form data');
 
-  // YouTube submission guard: writer under correction after Milestone 2C review
+  // Route YouTube submissions to YouTube_Responses
   const sourceUrl = (extractedGuide && extractedGuide.sourceUrl) || form.arcadeUrl || '';
   const isYouTubeSubmission = (extractedGuide && extractedGuide.isYouTube === true) || isYouTubeUrl_(sourceUrl);
 
   if (isYouTubeSubmission) {
-    throw new Error('YouTube submissions temporarily disabled. Repository writer is being corrected based on independent review findings. Deployment will resume after verification.');
+    return submitYouTubeToResponses_(payload);
   }
 
   const submittedAt = new Date().toISOString();

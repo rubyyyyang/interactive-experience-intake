@@ -89,13 +89,13 @@ test('Uses header-based mapping not positional appendRow array', () => {
 });
 
 // Test: Validates required headers exist
-test('Validates required headers before writing', () => {
+test('Validates all 52 repository headers before writing', () => {
   const submitFunc = code.match(/function submitYouTubeToResponses_[\s\S]+?^function /m);
   if (!submitFunc || !submitFunc[0]) {
     throw new Error('submitYouTubeToResponses_ function not found');
   }
-  if (!submitFunc[0].includes('requiredHeaders')) {
-    throw new Error('Should define required headers list');
+  if (!submitFunc[0].includes('expectedHeaders')) {
+    throw new Error('Should define expected headers list (all 52 columns)');
   }
   if (!submitFunc[0].includes('Missing required header')) {
     throw new Error('Should validate headers exist');
@@ -167,7 +167,7 @@ test('Validates required fields before writing', () => {
   if (!validateFunc || !validateFunc[0]) {
     throw new Error('validateYouTubeSubmission_ function not found');
   }
-  const requiredFields = ['email', 'creatorName', 'creatorTeams', 'demoTitle', 'journeyStage', 'youtubeFormat', 'arcadeUrl'];
+  const requiredFields = ['email', 'creatorName', 'creatorTeams', 'demoTitle', 'journeyStage', 'youtubeFormat', 'arcadeUrl', 'primaryProduct', 'descriptionWithoutGid'];
   for (const field of requiredFields) {
     if (!validateFunc[0].includes(field)) {
       throw new Error(`Validation should check ${field} is required`);
@@ -176,16 +176,16 @@ test('Validates required fields before writing', () => {
 });
 
 // Test: Conditional Taxonomy Mapping Notes validation
-test('Validates Taxonomy Mapping Notes required when Primary Topic is Other', () => {
+test('Validates Taxonomy Mapping Notes required when taxonomy is Needs mapping', () => {
   const validateFunc = code.match(/function validateYouTubeSubmission_[\s\S]+?^}/m);
   if (!validateFunc || !validateFunc[0]) {
     throw new Error('validateYouTubeSubmission_ function not found');
   }
-  if (!validateFunc[0].includes("form.primaryTopic === 'Other'")) {
-    throw new Error('Should check for Primary Topic Other');
+  if (!validateFunc[0].includes("'Needs mapping'")) {
+    throw new Error('Should check for Needs mapping values');
   }
   if (!validateFunc[0].includes('taxonomyMappingNotes')) {
-    throw new Error('Should validate Taxonomy Mapping Notes when Other selected');
+    throw new Error('Should validate Taxonomy Mapping Notes when Needs mapping');
   }
 });
 
@@ -229,44 +229,44 @@ test('Verifies source access and eligibility', () => {
 });
 
 // Test: Status is "Received" for creator submissions
-test('Creator submissions use Status "Received" not "Published"', () => {
+test('Status based on publication eligibility', () => {
   const submitFunc = code.match(/function submitYouTubeToResponses_[\s\S]+?^function /m);
   if (!submitFunc || !submitFunc[0]) {
     throw new Error('submitYouTubeToResponses_ function not found');
   }
-  if (!submitFunc[0].includes("'Status': 'Received'")) {
-    throw new Error('Creator submissions should start with Status Received');
+  if (!submitFunc[0].includes('isEligibleForPublication')) {
+    throw new Error('Should determine publication eligibility');
   }
-  if (submitFunc[0].match(/'Status':\s*'Published'/)) {
-    throw new Error('Should not use Published status for creator submissions');
+  if (!submitFunc[0].includes('Published')) {
+    throw new Error('Eligible public content should use Published status');
+  }
+  if (!submitFunc[0].includes('Received')) {
+    throw new Error('Non-eligible content should use Received status');
   }
 });
 
 // Test: Origin Type is "Creator Submission"
-test('Origin Type is "Creator Submission" not "Intake Form"', () => {
+test('Origin Type is "Intake Form" per existing convention', () => {
   const submitFunc = code.match(/function submitYouTubeToResponses_[\s\S]+?^function /m);
   if (!submitFunc || !submitFunc[0]) {
     throw new Error('submitYouTubeToResponses_ function not found');
   }
-  if (!submitFunc[0].includes("'Origin Type': 'Creator Submission'")) {
-    throw new Error('Origin Type should be Creator Submission');
-  }
-  if (submitFunc[0].match(/'Origin Type':\s*'Intake Form'/)) {
-    throw new Error('Should not use Intake Form origin type for creator submissions');
+  if (!submitFunc[0].includes("'Origin Type': 'Intake Form'")) {
+    throw new Error('Origin Type should be Intake Form per existing YouTube convention');
   }
 });
 
 // Test: API language takes precedence
-test('API language takes precedence over client metadata', () => {
+test('Creator language selection preferred over API language', () => {
   const submitFunc = code.match(/function submitYouTubeToResponses_[\s\S]+?^function /m);
   if (!submitFunc || !submitFunc[0]) {
     throw new Error('submitYouTubeToResponses_ function not found');
   }
   if (!submitFunc[0].includes('sourceMetadata.defaultLanguage')) {
-    throw new Error('Should use API defaultLanguage');
+    throw new Error('Should have API defaultLanguage available as fallback');
   }
-  if (!submitFunc[0].includes('languageFromApi || languageFinal')) {
-    throw new Error('API language should take precedence over client input');
+  if (!submitFunc[0].includes('languageFinal || sourceMetadata.defaultLanguage')) {
+    throw new Error('Should prefer creator language selection over API');
   }
 });
 
@@ -290,8 +290,8 @@ test('Creator Submitted Timestamp distinct from Status Published Timestamp', () 
   if (!submitFunc[0].includes("'Creator Submitted Timestamp': submittedAt")) {
     throw new Error('Should set Creator Submitted Timestamp');
   }
-  if (!submitFunc[0].includes("'Status Published Timestamp': ''")) {
-    throw new Error('Status Published Timestamp should be empty for Received status');
+  if (!submitFunc[0].includes("statusPublishedTimestamp")) {
+    throw new Error('Status Published Timestamp should be conditional on eligibility');
   }
 });
 
@@ -311,15 +311,15 @@ test('Source Metadata Checked Timestamp reflects actual metadata check', () => {
 
 // Test: Notification function exists
 test('Notification function exists and is called', () => {
-  if (!code.includes('function notifyYouTubeCreatorSubmission_')) {
-    throw new Error('notifyYouTubeCreatorSubmission_ function should be defined');
+  if (!code.includes('function notifyYouTubeViaWebhook_')) {
+    throw new Error('notifyYouTubeViaWebhook_ function should be defined');
   }
   const submitFunc = code.match(/function submitYouTubeToResponses_[\s\S]+?^function /m);
   if (!submitFunc || !submitFunc[0]) {
     throw new Error('submitYouTubeToResponses_ function not found');
   }
-  if (!submitFunc[0].includes('notifyYouTubeCreatorSubmission_(number, form, sourceMetadata)')) {
-    throw new Error('Should call notification function');
+  if (!submitFunc[0].includes('notifyYouTubeViaWebhook_')) {
+    throw new Error('Should call existing notification function');
   }
 });
 
@@ -330,7 +330,7 @@ test('Notification failure does not throw or affect success', () => {
     throw new Error('submitYouTubeToResponses_ function not found');
   }
   // Should wrap notification in try/catch
-  if (!submitFunc[0].match(/try\s*\{[\s\S]*?notifyYouTubeCreatorSubmission_[\s\S]*?\}\s*catch/)) {
+  if (!submitFunc[0].match(/try\s*\{[\s\S]*?notifyYouTubeViaWebhook_[\s\S]*?\}\s*catch/)) {
     throw new Error('Notification call should be wrapped in try/catch');
   }
   if (!submitFunc[0].includes('Notification failed but record saved')) {

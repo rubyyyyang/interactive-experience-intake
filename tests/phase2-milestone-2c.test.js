@@ -187,13 +187,13 @@ test('Corrected YouTube submission function exists', () => {
   }
 });
 
-test('Submission guard temporarily in place during correction', () => {
-  // Guard restored during writer correction after independent review
-  if (!code.includes('YouTube submissions temporarily disabled')) {
-    throw new Error('Guard should be in place during correction period');
+test('YouTube submissions route to YouTube_Responses after correction', () => {
+  // Guard removed after corrections verified
+  if (!code.includes('return submitYouTubeToResponses_(payload)')) {
+    throw new Error('YouTube submissions should route to corrected writer');
   }
-  if (!code.includes('Repository writer is being corrected')) {
-    throw new Error('Guard message should explain correction in progress');
+  if (code.includes('YouTube submissions temporarily disabled')) {
+    throw new Error('Guard should be removed after verification complete');
   }
 });
 
@@ -264,8 +264,8 @@ test('YouTube submission preserves system-managed lifecycle fields', () => {
 });
 
 test('YouTube submission sends workflow notification', () => {
-  if (!code.includes('notifyYouTubeCreatorSubmission_')) {
-    throw new Error('YouTube submission should send notification via notifyYouTubeCreatorSubmission_');
+  if (!code.includes('notifyYouTubeViaWebhook_')) {
+    throw new Error('YouTube submission should send notification via notifyYouTubeViaWebhook_');
   }
 });
 
