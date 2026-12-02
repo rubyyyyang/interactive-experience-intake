@@ -323,9 +323,10 @@ test('YouTube publish date field NOT readonly', () => {
   }
 });
 
-test('YouTube publish date uses date input type', () => {
-  if (!indexHtml.match(/id="youtubePublishedAt"[^>]*type="date"/)) {
-    throw new Error('YouTube publish date should use date input type');
+test('YouTube publish date is backend-managed (Milestone 2C)', () => {
+  // Milestone 2C: Backend-managed field is now hidden, not user-editable
+  if (!indexHtml.match(/type="hidden"[^>]*id="youtubePublishedAt"|id="youtubePublishedAt"[^>]*type="hidden"/)) {
+    throw new Error('YouTube publish date should be hidden field (backend-managed)');
   }
 });
 

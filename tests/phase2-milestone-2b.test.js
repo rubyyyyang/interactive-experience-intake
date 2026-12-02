@@ -90,13 +90,13 @@ test('YouTube channel field exists and allows manual entry', () => {
   }
 });
 
-test('YouTube publish date field exists and allows manual entry', () => {
+test('YouTube publish date field is backend-managed (Milestone 2C)', () => {
   if (!indexHtml.includes('id="youtubePublishedAt"')) {
     throw new Error('YouTube publish date field should exist');
   }
-  // Should use type="date" for manual fallback
-  if (!indexHtml.match(/id="youtubePublishedAt"[^>]*type="date"/)) {
-    throw new Error('YouTube publish date should use date input type');
+  // Milestone 2C: Backend-managed field is now hidden, not user-editable
+  if (!indexHtml.match(/type="hidden"[^>]*id="youtubePublishedAt"|id="youtubePublishedAt"[^>]*type="hidden"/)) {
+    throw new Error('YouTube publish date should be hidden field (backend-managed)');
   }
 });
 
@@ -278,12 +278,13 @@ test('YouTube extraction preserves all Milestone 2A metadata', () => {
 });
 
 // Submission Guard Tests
-test('YouTube submission blocked until Milestone 2C', () => {
-  if (!code.includes('Milestone 2C (repository mapping and submission flow)')) {
-    throw new Error('YouTube submissions should be blocked with clear error message');
+test('YouTube submission routes to YouTube_Responses (Milestone 2C complete)', () => {
+  // Milestone 2C removes the guard and routes to submitYouTubeToResponses_
+  if (!code.includes('return submitYouTubeToResponses_(payload)')) {
+    throw new Error('YouTube submissions should route to submitYouTubeToResponses_');
   }
-  if (!code.includes('YouTube submissions are not yet enabled')) {
-    throw new Error('Error message should clearly state YouTube is not enabled');
+  if (code.includes('YouTube submissions are not yet enabled')) {
+    throw new Error('Submission guard should be removed after Milestone 2C completion');
   }
 });
 

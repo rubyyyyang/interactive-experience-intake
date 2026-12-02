@@ -596,6 +596,20 @@
 
     <!-- YouTube-specific fields -->
     <div class="yt-only" style="display:none;">
+      <!-- Read-only source information summary -->
+      <div id="youtubeSourceInfo" class="yt-only" style="display:none; background:#f8f9fa; border:1px solid #dadce0; border-radius:6px; padding:12px 16px; margin-bottom:16px; font-size:0.85rem;">
+        <div style="font-weight:600; margin-bottom:6px; color:#3c4043;">Source Information</div>
+        <div id="youtubeSourceInfoContent" style="color:#5f6368; line-height:1.6;"></div>
+      </div>
+
+      <!-- Hidden fields for backend-managed metadata -->
+      <input type="hidden" id="youtubePublishedAt">
+      <input type="hidden" id="youtubeAccessClassification">
+      <input type="hidden" id="youtubeDuration">
+      <input type="hidden" id="youtubePublishedQuarter">
+      <input type="hidden" id="youtubeVideoId">
+      <input type="hidden" id="youtubeChannelId">
+
       <div class="row">
         <div>
           <label>Video Format <span class="required-note">*</span></label>
@@ -604,22 +618,9 @@
         </div>
 
         <div>
-          <label>Access Classification</label>
-          <select id="youtubeAccessClassification"></select>
-        </div>
-      </div>
-
-      <div class="row">
-        <div>
           <label>YouTube Channel <span class="required-note">*</span></label>
           <input id="youtubeChannel">
           <div class="helper" id="youtubeChannelHelper" style="display:none; color:#5f6368; font-size:0.82rem; margin-top:4px;">Auto-populated from YouTube API when available</div>
-        </div>
-
-        <div>
-          <label>Publish Date <span class="required-note">*</span></label>
-          <input id="youtubePublishedAt" type="date">
-          <div class="helper" id="youtubePublishedAtHelper" style="display:none; color:#5f6368; font-size:0.82rem; margin-top:4px;">Auto-populated from YouTube API when available</div>
         </div>
       </div>
 
@@ -1164,7 +1165,7 @@
       const arcadeUrl = document.getElementById('arcadeUrl').value.trim();
       const arcadeId = document.getElementById('arcadeId').value.trim();
 
-      return {
+      const base = {
         arcadeId,
         sourceUrl: arcadeUrl,
         shareUrl: document.getElementById('creationLink').value.trim(),
@@ -1182,6 +1183,24 @@
         warnings: currentExtractedGuide?.warnings || [],
         isYouTube: currentExtractedGuide?.isYouTube || false
       };
+
+      // Preserve YouTube source metadata
+      if (currentExtractedGuide?.isYouTube) {
+        base.youtubeChannel = currentExtractedGuide.youtubeChannel;
+        base.youtubeChannelId = currentExtractedGuide.youtubeChannelId;
+        base.youtubeDuration = currentExtractedGuide.youtubeDuration;
+        base.youtubePublishedAt = currentExtractedGuide.youtubePublishedAt;
+        base.youtubePublishedQuarter = currentExtractedGuide.youtubePublishedQuarter;
+        base.youtubeFormat = currentExtractedGuide.youtubeFormat;
+        base.youtubeLiveStatus = currentExtractedGuide.youtubeLiveStatus;
+        base.youtubeThumbnailUrl = currentExtractedGuide.youtubeThumbnailUrl;
+        base.youtubeAccessClassification = currentExtractedGuide.youtubeAccessClassification;
+        base.youtubeSeriesInferred = currentExtractedGuide.youtubeSeriesInferred;
+        base.youtubeLiveDate = currentExtractedGuide.youtubeLiveDate;
+        base.youtubeDefaultLanguage = currentExtractedGuide.youtubeDefaultLanguage;
+      }
+
+      return base;
     }
 
     function collectFormData() {
@@ -1255,16 +1274,22 @@
         aiConfidenceNotes: document.getElementById('aiConfidenceNotes').value.trim(),
         aiFieldsNeedingConfirmation: '',
 
-        // YouTube-specific fields
+        // YouTube creator-editable fields
         youtubeFormat: window._isYouTube ? (document.getElementById('youtubeFormat').value || 'Video') : '',
         youtubeChannel: window._isYouTube ? document.getElementById('youtubeChannel').value.trim() : '',
-        youtubePublishedAt: window._isYouTube ? document.getElementById('youtubePublishedAt').value.trim() : '',
         youtubeSeries: window._isYouTube ? document.getElementById('youtubeSeries').value.trim() : '',
         youtubeLanguageCaptions: window._isYouTube ? document.getElementById('youtubeLanguageCaptions').value.trim() : '',
-        youtubeAccessClassification: window._isYouTube ? document.getElementById('youtubeAccessClassification').value : '',
         youtubeLivestreamEvent: window._isYouTube && document.getElementById('youtubeFormat').value === 'Livestream' ? document.getElementById('youtubeLivestreamEvent').value.trim() : '',
         youtubeSpeakers: window._isYouTube && document.getElementById('youtubeFormat').value === 'Livestream' ? document.getElementById('youtubeSpeakers').value.trim() : '',
-        youtubeLiveDate: window._isYouTube && document.getElementById('youtubeFormat').value === 'Livestream' ? document.getElementById('youtubeLiveDate').value.trim() : ''
+        youtubeLiveDate: window._isYouTube && document.getElementById('youtubeFormat').value === 'Livestream' ? document.getElementById('youtubeLiveDate').value.trim() : '',
+
+        // YouTube backend-managed metadata (from hidden fields)
+        youtubePublishedAt: window._isYouTube ? document.getElementById('youtubePublishedAt').value : '',
+        youtubeDuration: window._isYouTube ? document.getElementById('youtubeDuration').value : '',
+        youtubeAccessClassification: window._isYouTube ? document.getElementById('youtubeAccessClassification').value : '',
+        youtubePublishedQuarter: window._isYouTube ? document.getElementById('youtubePublishedQuarter').value : '',
+        youtubeVideoId: window._isYouTube ? document.getElementById('youtubeVideoId').value : '',
+        youtubeChannelId: window._isYouTube ? document.getElementById('youtubeChannelId').value : ''
       };
     }
 
@@ -1352,7 +1377,7 @@
       if (window._isYouTube) {
         if (!form.youtubeFormat) missing.push('Video Format');
         if (!form.youtubeChannel) missing.push('YouTube Channel');
-        if (!form.youtubePublishedAt) missing.push('Publish Date');
+        // Publish Date is backend-managed, not user-entered
       }
 
       return { missing, warnings };
@@ -1482,6 +1507,37 @@ async function extractGuide() {
           quarterField.value = currentExtractedGuide.youtubePublishedQuarter;
         }
       }
+
+      // Populate source info summary
+      const sourceInfoDiv = document.getElementById('youtubeSourceInfo');
+      const sourceInfoContent = document.getElementById('youtubeSourceInfoContent');
+      if (sourceInfoDiv && sourceInfoContent) {
+        let infoHtml = '';
+        if (currentExtractedGuide.youtubePublishedAt) {
+          infoHtml += '<div><strong>Published:</strong> ' + currentExtractedGuide.youtubePublishedAt + '</div>';
+        }
+        if (currentExtractedGuide.youtubeDuration) {
+          infoHtml += '<div><strong>Duration:</strong> ' + currentExtractedGuide.youtubeDuration + '</div>';
+        }
+        if (currentExtractedGuide.youtubeAccessClassification) {
+          infoHtml += '<div><strong>Access:</strong> ' + currentExtractedGuide.youtubeAccessClassification + '</div>';
+        }
+        if (currentExtractedGuide.youtubePublishedQuarter) {
+          infoHtml += '<div><strong>Quarter:</strong> ' + currentExtractedGuide.youtubePublishedQuarter + '</div>';
+        }
+        if (infoHtml) {
+          sourceInfoContent.innerHTML = infoHtml;
+          sourceInfoDiv.style.display = 'block';
+        }
+      }
+
+      // Store backend-managed metadata in hidden fields
+      document.getElementById('youtubePublishedAt').value = currentExtractedGuide.youtubePublishedAt || '';
+      document.getElementById('youtubeAccessClassification').value = currentExtractedGuide.youtubeAccessClassification || '';
+      document.getElementById('youtubeDuration').value = currentExtractedGuide.youtubeDuration || '';
+      document.getElementById('youtubePublishedQuarter').value = currentExtractedGuide.youtubePublishedQuarter || '';
+      document.getElementById('youtubeVideoId').value = currentExtractedGuide.arcadeId || '';
+      document.getElementById('youtubeChannelId').value = currentExtractedGuide.youtubeChannelId || '';
 
       // Prefill Language from API metadata if available
       if (currentExtractedGuide.youtubeDefaultLanguage) {
@@ -1677,7 +1733,7 @@ function highlightEmptyRequired() {
 function highlightPathSpecificRequired() {
   // Path-specific required fields
   const arcadeOnlyRequired = ['primaryTopic', 'contentType', 'descriptionForSeo', 'seoKeywords'];
-  const youtubeOnlyRequired = ['youtubeFormat', 'youtubeChannel', 'youtubePublishedAt'];
+  const youtubeOnlyRequired = ['youtubeFormat', 'youtubeChannel'];
 
   if (!window._isYouTube) {
     // Arcade mode: highlight arcade-only required fields
