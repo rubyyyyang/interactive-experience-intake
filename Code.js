@@ -85,6 +85,30 @@ function getOptions() {
   };
 }
 
+/**
+ * Extract YouTube video metadata from URL
+ * Client-callable endpoint for Milestone 2B UI integration
+ */
+function extractYouTubeContent(url) {
+  try {
+    if (!url) {
+      return { success: false, error: 'No URL provided' };
+    }
+
+    if (!isYouTubeUrl_(url)) {
+      return { success: false, error: 'Not a valid YouTube URL' };
+    }
+
+    return extractYouTubeMetadata_(url);
+  } catch (error) {
+    Logger.log('extractYouTubeContent error: ' + error.message);
+    return {
+      success: false,
+      error: 'Extraction failed: ' + error.message
+    };
+  }
+}
+
 function submitIntakeForReview(payload) {
   const form = payload && payload.form;
   const extractedGuide = payload && payload.extractedGuide;
@@ -1159,7 +1183,184 @@ function backfillGuideExtractions() {
   Logger.log('Backfill complete. Processed: ' + processed + ', Skipped: ' + skipped + ', Errors: ' + errors);
 }
 
-// ── YouTube routing ──────────────────────────────────────────────────────
+// ── YouTube extraction and routing ──────────────────────────────────────
+
+/**
+ * Check if URL is a YouTube video (standard, shortened, Shorts, livestream)
+ */
+function isYouTubeUrl_(url) {
+  const urlStr = String(url || '');
+  // Match standard watch, shortened youtu.be, Shorts, embed
+  return /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*?v=|embed\/|shorts\/)|[?&]v=)([A-Za-z0-9_\-]{11})/.test(urlStr);
+}
+
+/**
+ * Extract YouTube video ID from various URL formats
+ */
+function extractYouTubeVideoId_(url) {
+  const urlStr = String(url || '');
+  const match = urlStr.match(/(?:youtu\.be\/|watch\?v=|&v=|embed\/|shorts\/)([A-Za-z0-9_\-]{11})/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Extract metadata from YouTube API
+ * Returns: { success, videoId, title, description, channel, channelId, duration, publishedAt,
+ *            format, liveStatus, error, errorType }
+ */
+function extractYouTubeMetadata_(url) {
+  try {
+    const videoId = extractYouTubeVideoId_(url);
+    if (!videoId) {
+      return {
+        success: false,
+        error: 'Could not parse YouTube video ID from URL',
+        errorType: 'invalid_url'
+      };
+    }
+
+    // Call YouTube Data API v3
+    const response = YouTube.Videos.list('snippet,contentDetails,liveStreamingDetails', { id: videoId });
+
+    if (!response || !response.items || !response.items.length) {
+      return {
+        success: false,
+        videoId: videoId,
+        error: 'No video found with this ID. Video may be private, deleted, or ID is invalid.',
+        errorType: 'api_no_results'
+      };
+    }
+
+    const video = response.items[0];
+    const snippet = video.snippet;
+    const contentDetails = video.contentDetails;
+    const liveDetails = video.liveStreamingDetails;
+
+    // Parse duration from ISO 8601 format (PT#H#M#S)
+    const durationSeconds = parseDurationISO8601_(contentDetails.duration || '');
+    const durationFormatted = formatDuration_(durationSeconds);
+
+    // Detect video format
+    const format = detectYouTubeFormat_({
+      url: url,
+      liveBroadcastContent: snippet.liveBroadcastContent,
+      hasLiveStreamingDetails: !!liveDetails,
+      title: snippet.title,
+      description: snippet.description
+    });
+
+    // Extract available caption languages (if any)
+    const defaultLanguage = snippet.defaultLanguage || snippet.defaultAudioLanguage || '';
+
+    return {
+      success: true,
+      videoId: videoId,
+      url: url,
+      title: snippet.title || '',
+      description: snippet.description || '',
+      channel: snippet.channelTitle || '',
+      channelId: snippet.channelId || '',
+      publishedAt: snippet.publishedAt || '',
+      publishedDate: snippet.publishedAt ? snippet.publishedAt.substring(0, 10) : '',
+      thumbnailUrl: snippet.thumbnails && snippet.thumbnails.high ? snippet.thumbnails.high.url : '',
+      duration: durationFormatted,
+      durationSeconds: durationSeconds,
+      format: format,
+      liveStatus: snippet.liveBroadcastContent || 'none',
+      defaultLanguage: defaultLanguage,
+      tags: snippet.tags || [],
+      categoryId: snippet.categoryId || ''
+    };
+  } catch (error) {
+    Logger.log('YouTube API error: ' + error.message);
+    return {
+      success: false,
+      error: 'YouTube API error: ' + error.message,
+      errorType: 'api_error'
+    };
+  }
+}
+
+/**
+ * Parse ISO 8601 duration (PT#H#M#S) to seconds
+ */
+function parseDurationISO8601_(duration) {
+  const match = String(duration || '').match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  if (!match) return 0;
+  const hours = parseInt(match[1] || 0);
+  const minutes = parseInt(match[2] || 0);
+  const seconds = parseInt(match[3] || 0);
+  return (hours * 3600) + (minutes * 60) + seconds;
+}
+
+/**
+ * Format duration seconds as M:SS or H:MM:SS
+ */
+function formatDuration_(seconds) {
+  if (!seconds) return '0:00';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+
+  if (h > 0) {
+    return h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  return m + ':' + (s < 10 ? '0' : '') + s;
+}
+
+/**
+ * Calculate fiscal quarter from date string (YYYY-MM-DD)
+ */
+function calculateQuarter_(dateStr) {
+  if (!dateStr) return '';
+  const parts = dateStr.split('-');
+  if (parts.length < 2) return '';
+  const year = parts[0];
+  const month = parseInt(parts[1]);
+  const quarter = Math.ceil(month / 3);
+  return 'CY' + year.slice(2) + 'Q' + quarter;
+}
+
+/**
+ * Detect YouTube video format based on API data and URL patterns
+ * Returns: 'Video', 'Short', or 'Livestream'
+ */
+function detectYouTubeFormat_(opts) {
+  opts = opts || {};
+
+  // 1. Check live status from API (most reliable)
+  const liveStatus = String(opts.liveBroadcastContent || '').toLowerCase();
+  if (liveStatus === 'live' || liveStatus === 'upcoming') {
+    return 'Livestream';
+  }
+  if (opts.hasLiveStreamingDetails) {
+    return 'Livestream';
+  }
+
+  // 2. Check URL pattern for /shorts/
+  const url = String(opts.url || '');
+  if (/\/shorts\//i.test(url)) {
+    return 'Short';
+  }
+
+  // 3. Check for recorded livestream indicators in title/description
+  // Note: This is heuristic-based and may need creator correction
+  const title = String(opts.title || '');
+  const description = String(opts.description || '').substring(0, 500);
+  const combinedText = (title + '\n' + description).toLowerCase();
+
+  // Look for explicit [LIVE] or livestream markers
+  if (/\[?\s*live\s*\]?/i.test(title) ||
+      /\b(live\s*stream|livestream|office\s*hours)\b/i.test(combinedText)) {
+    // Only infer Livestream for non-Short URLs
+    if (!/\/shorts\//i.test(url)) {
+      return 'Livestream';
+    }
+  }
+
+  // 4. Default to Video
+  return 'Video';
+}
 
 function routeYouTubeSubmission_(submission) {
   var ss = getTargetSpreadsheet_();
