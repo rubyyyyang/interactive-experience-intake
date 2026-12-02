@@ -108,11 +108,15 @@ function extractYouTubeContent_(url) {
       youtubeChannel: result.channel || '',
       youtubeChannelId: result.channelId || '',
       youtubeDuration: result.duration || '',
-      youtubePublishedAt: result.publishedAt || '',
+      youtubePublishedAt: result.publishedDate || '',
       youtubePublishedQuarter: result.publishedQuarter || '',
       youtubeFormat: result.format || 'Video',
       youtubeLiveStatus: result.liveStatus || null,
-      youtubeThumbnailUrl: result.thumbnailUrl || ''
+      youtubeThumbnailUrl: result.thumbnailUrl || '',
+      youtubeAccessClassification: result.accessClassification || '',
+      youtubeSeriesInferred: result.seriesInferred || '',
+      youtubeLiveDate: result.liveDate || '',
+      youtubeDefaultLanguage: result.defaultLanguage || ''
     }
   };
 }
@@ -873,9 +877,8 @@ Important field rules:
 - For primary_product_suggestion, choose only from the allowed Product options.
 - For other_products_suggestion, choose zero or more values only from the allowed Product options.
 - If the guide references a product not in the allowed list, include "Other" in other_products_suggestion AND set other_products_other_text to the actual product name(s) (e.g., "Veeam Kasten, Portworx"). If "Other" is selected but you cannot identify the product name, set other_products_other_text to "" and include "other_products_suggestion" in fields_needing_creator_confirmation.
-${isYouTube
-  ? '- Do NOT generate primary_topic_suggestion or other_topics_suggestion for YouTube videos. Return empty string and empty array respectively. Topics are only used for interactive demos.'
-  : '- For primary_topic_suggestion, choose only from the allowed Topic options.\n- For other_topics_suggestion, choose zero or more values only from the allowed Topic options.'}
+- For primary_topic_suggestion, choose only from the allowed Topic options. ${isYouTube ? 'For YouTube videos, suggest a Topic when the title and description provide sufficient evidence. If unclear, use "" and add "primary_topic_suggestion" to fields_needing_creator_confirmation.' : ''}
+- For other_topics_suggestion, choose zero or more values only from the allowed Topic options. ${isYouTube ? 'For YouTube videos, suggest Topics only when clearly supported by the metadata.' : ''}
 - For tdp_suggestion, choose only from the allowed Technology Decision Point options. If there is insufficient evidence for a specific TDP, use "Needs mapping" and add "tdp_suggestion" to fields_needing_creator_confirmation.
 - For sales_tactic_suggestion, choose only from the allowed Sales Tactic options. If there is insufficient evidence for a specific Sales Tactic, use "Needs mapping" and add "sales_tactic_suggestion" to fields_needing_creator_confirmation.
 - For marketing_program_suggestion, choose only from the allowed Marketing Program options. If there is insufficient evidence for a specific Marketing Program, use "Needs mapping" and add "marketing_program_suggestion" to fields_needing_creator_confirmation.
@@ -891,7 +894,7 @@ ${isYouTube
 
 field_confidence rules:
 - Return a "field_confidence" object where each key is a field name and the value is "high", "medium", or "low".
-- Include confidence for: demo_title, journey_stage_suggestion, description_without_gid, description_for_seo, language_suggestions, seo_keywords, primary_product_suggestion, other_products_suggestion, ${isYouTube ? '' : 'primary_topic_suggestion, other_topics_suggestion, '}tdp_suggestion, sales_tactic_suggestion, marketing_program_suggestion, cta_link_suggestions, tour_highlights.
+- Include confidence for: demo_title, journey_stage_suggestion, description_without_gid, description_for_seo, language_suggestions, seo_keywords, primary_product_suggestion, other_products_suggestion, primary_topic_suggestion, other_topics_suggestion, tdp_suggestion, sales_tactic_suggestion, marketing_program_suggestion, cta_link_suggestions, tour_highlights.
 - "high" = strong direct evidence from guide text and screenshots.
 - "medium" = reasonable inference but some assumptions were made.
 - "low" = weak or no evidence, best guess or taxonomy fallback used.

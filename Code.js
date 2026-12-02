@@ -117,7 +117,11 @@ function submitIntakeForReview(payload) {
   if (!form) throw new Error('Missing form data');
 
   // Milestone 2B: Block YouTube submissions until Milestone 2C repository mapping is complete
-  if (extractedGuide && extractedGuide.isYouTube === true) {
+  // Check both isYouTube flag and actual source URL for defense-in-depth
+  const sourceUrl = (extractedGuide && extractedGuide.sourceUrl) || form.arcadeUrl || '';
+  const isYouTubeSubmission = (extractedGuide && extractedGuide.isYouTube === true) || isYouTubeUrl_(sourceUrl);
+
+  if (isYouTubeSubmission) {
     throw new Error('YouTube submissions are not yet enabled. Milestone 2C (repository mapping and submission flow) is required before YouTube content can be submitted. Please check back after the next deployment.');
   }
 
@@ -1191,21 +1195,46 @@ function backfillGuideExtractions() {
 // ── YouTube extraction and routing ──────────────────────────────────────
 
 /**
- * Check if URL is a YouTube video (standard, shortened, Shorts, livestream)
+ * Check if URL is a YouTube video (standard, shortened, Shorts, livestream, /live/)
+ * Validates YouTube hostname and extracts video ID
  */
 function isYouTubeUrl_(url) {
-  const urlStr = String(url || '');
-  // Match standard watch, shortened youtu.be, Shorts, embed
-  return /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*?v=|embed\/|shorts\/)|[?&]v=)([A-Za-z0-9_\-]{11})/.test(urlStr);
+  const urlStr = String(url || '').trim();
+  if (!urlStr) return false;
+
+  // Validate YouTube hostname
+  if (!urlStr.match(/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//)) {
+    return false;
+  }
+
+  // Check for video ID in various formats
+  return extractYouTubeVideoId_(urlStr) !== null;
 }
 
 /**
  * Extract YouTube video ID from various URL formats
+ * Supports: watch?v=, youtu.be/, /shorts/, /embed/, /live/, /v/
  */
 function extractYouTubeVideoId_(url) {
-  const urlStr = String(url || '');
-  const match = urlStr.match(/(?:youtu\.be\/|watch\?v=|&v=|embed\/|shorts\/)([A-Za-z0-9_\-]{11})/);
-  return match ? match[1] : null;
+  const urlStr = String(url || '').trim();
+  if (!urlStr) return null;
+
+  // Try various patterns
+  const patterns = [
+    /[?&]v=([A-Za-z0-9_\-]{11})/,           // watch?v=ID or &v=ID
+    /youtu\.be\/([A-Za-z0-9_\-]{11})/,      // youtu.be/ID
+    /\/shorts\/([A-Za-z0-9_\-]{11})/,       // /shorts/ID
+    /\/embed\/([A-Za-z0-9_\-]{11})/,        // /embed/ID
+    /\/live\/([A-Za-z0-9_\-]{11})/,         // /live/ID
+    /\/v\/([A-Za-z0-9_\-]{11})/             // /v/ID
+  ];
+
+  for (const pattern of patterns) {
+    const match = urlStr.match(pattern);
+    if (match) return match[1];
+  }
+
+  return null;
 }
 
 /**
@@ -1224,8 +1253,8 @@ function extractYouTubeMetadata_(url) {
       };
     }
 
-    // Call YouTube Data API v3
-    const response = YouTube.Videos.list('snippet,contentDetails,liveStreamingDetails', { id: videoId });
+    // Call YouTube Data API v3 (include status for privacy classification)
+    const response = YouTube.Videos.list('snippet,contentDetails,liveStreamingDetails,status', { id: videoId });
 
     if (!response || !response.items || !response.items.length) {
       return {
@@ -1240,6 +1269,7 @@ function extractYouTubeMetadata_(url) {
     const snippet = video.snippet;
     const contentDetails = video.contentDetails;
     const liveDetails = video.liveStreamingDetails;
+    const status = video.status;
 
     // Parse duration from ISO 8601 format (PT#H#M#S)
     const durationSeconds = parseDurationISO8601_(contentDetails.duration || '');
@@ -1257,6 +1287,29 @@ function extractYouTubeMetadata_(url) {
     // Extract available caption languages (if any)
     const defaultLanguage = snippet.defaultLanguage || snippet.defaultAudioLanguage || '';
 
+    // Privacy status (public, unlisted, private)
+    const privacyStatus = status && status.privacyStatus ? status.privacyStatus : '';
+    const accessClassification = privacyStatus.charAt(0).toUpperCase() + privacyStatus.slice(1);
+
+    // Infer series from title (common patterns: "Title | Series" or "Series: Title" or "Series - Episode N")
+    let seriesInferred = '';
+    const titleStr = snippet.title || '';
+    if (titleStr.includes(' | ')) {
+      const parts = titleStr.split(' | ');
+      if (parts.length >= 2) seriesInferred = parts[parts.length - 1].trim();
+    } else if (titleStr.match(/^([^:]+):\s/)) {
+      const match = titleStr.match(/^([^:]+):/);
+      seriesInferred = match[1].trim();
+    } else if (titleStr.match(/^([^-]+)\s-\s(?:Episode|Part|#\d)/i)) {
+      const match = titleStr.match(/^([^-]+)\s-/);
+      seriesInferred = match[1].trim();
+    }
+
+    // Livestream scheduled/actual dates
+    const scheduledStartTime = liveDetails && liveDetails.scheduledStartTime ? liveDetails.scheduledStartTime.substring(0, 10) : '';
+    const actualStartTime = liveDetails && liveDetails.actualStartTime ? liveDetails.actualStartTime.substring(0, 10) : '';
+    const liveDate = actualStartTime || scheduledStartTime || '';
+
     return {
       success: true,
       videoId: videoId,
@@ -1267,12 +1320,16 @@ function extractYouTubeMetadata_(url) {
       channelId: snippet.channelId || '',
       publishedAt: snippet.publishedAt || '',
       publishedDate: snippet.publishedAt ? snippet.publishedAt.substring(0, 10) : '',
+      publishedQuarter: snippet.publishedAt ? calculateQuarter_(snippet.publishedAt.substring(0, 10)) : '',
       thumbnailUrl: snippet.thumbnails && snippet.thumbnails.high ? snippet.thumbnails.high.url : '',
       duration: durationFormatted,
       durationSeconds: durationSeconds,
       format: format,
       liveStatus: snippet.liveBroadcastContent || 'none',
       defaultLanguage: defaultLanguage,
+      accessClassification: accessClassification,
+      seriesInferred: seriesInferred,
+      liveDate: liveDate,
       tags: snippet.tags || [],
       categoryId: snippet.categoryId || ''
     };
@@ -1348,22 +1405,21 @@ function detectYouTubeFormat_(opts) {
     return 'Short';
   }
 
-  // 3. Check for recorded livestream indicators in title/description
-  // Note: This is heuristic-based and may need creator correction
+  // 3. Check for recorded livestream indicators (conservative heuristic)
+  // Only trigger on explicit markers to avoid false positives from words like "live"
   const title = String(opts.title || '');
-  const description = String(opts.description || '').substring(0, 500);
-  const combinedText = (title + '\n' + description).toLowerCase();
+  const titleLower = title.toLowerCase();
 
-  // Look for explicit [LIVE] or livestream markers
-  if (/\[?\s*live\s*\]?/i.test(title) ||
-      /\b(live\s*stream|livestream|office\s*hours)\b/i.test(combinedText)) {
-    // Only infer Livestream for non-Short URLs
-    if (!/\/shorts\//i.test(url)) {
-      return 'Livestream';
-    }
+  // Explicit livestream markers in brackets or at start of title
+  if (/^\[live\]/i.test(title) ||
+      /^\(live\)/i.test(title) ||
+      /^\s*livestream:/i.test(title)) {
+    return 'Livestream';
   }
 
   // 4. Default to Video
+  // Note: Recorded livestreams without explicit markers may be classified as Video
+  // and require creator correction
   return 'Video';
 }
 

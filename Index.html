@@ -445,6 +445,10 @@
     #confidenceRow details summary:hover {
       color: #6d28d9;
     }
+
+    /* Conditional visibility for Arcade vs YouTube */
+    body.youtube-mode .arcade-only { display: none !important; }
+    body:not(.youtube-mode) .yt-only { display: none !important; }
   </style>
 </head>
 
@@ -578,8 +582,8 @@
     </div>
 
     <div class="row">
-      <div class="yt-hide">
-        <label>Language(s) <span class="required-note">*</span></label>
+      <div>
+        <label>Language(s) <span class="required-note arcade-only">*</span></label>
         <select id="language" multiple></select>
         <input id="languageOther" placeholder="Enter other language(s)" style="display:none;">
         <div class="helper">Hold Cmd (Mac) or Ctrl (Windows) to select multiple.</div>
@@ -608,12 +612,14 @@
       <div class="row">
         <div>
           <label>YouTube Channel <span class="required-note">*</span></label>
-          <input id="youtubeChannel" readonly>
+          <input id="youtubeChannel">
+          <div class="helper" id="youtubeChannelHelper" style="display:none; color:#5f6368; font-size:0.82rem; margin-top:4px;">Auto-populated from YouTube API when available</div>
         </div>
 
         <div>
           <label>Publish Date <span class="required-note">*</span></label>
-          <input id="youtubePublishedAt" readonly>
+          <input id="youtubePublishedAt" type="date">
+          <div class="helper" id="youtubePublishedAtHelper" style="display:none; color:#5f6368; font-size:0.82rem; margin-top:4px;">Auto-populated from YouTube API when available</div>
         </div>
       </div>
 
@@ -632,9 +638,9 @@
         <input id="youtubeLiveDate" type="date">
       </div>
 
-      <label>Language and Captions</label>
-      <textarea id="youtubeLanguageCaptions" placeholder="e.g., English audio with Spanish and German subtitles" style="min-height:60px;"></textarea>
-      <div class="helper">Describe the primary language and available subtitle/caption options.</div>
+      <label class="yt-only">Caption Details (optional)</label>
+      <textarea id="youtubeLanguageCaptions" class="yt-only" placeholder="e.g., Spanish and German subtitles available" style="min-height:60px;"></textarea>
+      <div class="helper yt-only">Optional: Note any subtitle/caption languages beyond the primary language selected above.</div>
     </div>
 
     <label>Primary product featured? <span class="required-note">*</span></label>
@@ -647,13 +653,13 @@
     <div class="helper">Hold Cmd (Mac) or Ctrl (Windows) to select multiple.</div>
     <button type="button" class="secondary" onclick="clearMultiSelect('otherProducts', 'otherProductsOther')">Clear</button>
 
-    <label class="yt-hide">Primary Topic <span class="required-note">*</span></label>
-    <select id="primaryTopic" class="yt-hide"></select>
+    <label>Primary Topic <span class="required-note arcade-only">*</span></label>
+    <select id="primaryTopic"></select>
 
-    <label class="yt-hide">Optional: Other related topics?</label>
-    <select id="otherTopics" class="yt-hide" multiple></select>
-    <div class="helper yt-hide">Hold Cmd (Mac) or Ctrl (Windows) to select multiple.</div>
-    <button type="button" class="secondary yt-hide" onclick="clearMultiSelect('otherTopics')">Clear</button>
+    <label>Optional: Other related topics?</label>
+    <select id="otherTopics" multiple></select>
+    <div class="helper">Hold Cmd (Mac) or Ctrl (Windows) to select multiple.</div>
+    <button type="button" class="secondary" onclick="clearMultiSelect('otherTopics')">Clear</button>
 </div>
 
 <!-- ===== AUDIENCE ===== -->
@@ -713,21 +719,19 @@
       </div>
     </div>
 
-    <div class="yt-hide">
-    <label>SEO description <span class="required-note">*</span></label>
+    <label>SEO description <span class="required-note arcade-only">*</span></label>
     <textarea id="descriptionForSeo" oninput="updateWordCounts()" placeholder="Short description for search results"></textarea>
     <div id="descriptionForSeoCount" class="word-count"></div>
 
-    <label>SEO keywords <span class="required-note">*</span></label>
+    <label>SEO keywords <span class="required-note arcade-only">*</span></label>
     <textarea id="seoKeywords" placeholder="e.g., ansible automation, openshift virtualization"></textarea>
-    </div>
 
-    <label>Call-to-action links <span class="required-note">*</span></label>
+    <label>Call-to-action links <span class="required-note arcade-only">*</span></label>
     <div class="helper">
-      Provide 1-3 next-step links. AI suggests 3 from the approved catalog. Edit as needed.
+      <span class="arcade-only">Provide 1-3 next-step links.</span><span class="yt-only">Optional: Provide 0-3 next-step links.</span> AI suggests 3 from the approved catalog. Edit as needed.
     </div>
 
-    <label>Link 1 <span class="required-note">*</span></label>
+    <label>Link 1 <span class="required-note arcade-only">*</span></label>
     <input id="ctaLink1" placeholder="https://...">
 
     <label>Link 2</label>
@@ -1072,13 +1076,13 @@
     }
 
     function toggleYouTubeFields(isYouTube) {
-      const ytOnlyElements = document.querySelectorAll('.yt-only');
+      if (isYouTube) {
+        document.body.classList.add('youtube-mode');
+      } else {
+        document.body.classList.remove('youtube-mode');
+      }
+
       const ytHideElements = document.querySelectorAll('.yt-hide');
-
-      ytOnlyElements.forEach(function(el) {
-        el.style.display = isYouTube ? '' : 'none';
-      });
-
       ytHideElements.forEach(function(el) {
         el.style.display = isYouTube ? 'none' : '';
       });
@@ -1225,15 +1229,15 @@
         otherProducts: getMultiSelectValues('otherProducts'),
         otherProductsOther: document.getElementById('otherProductsOther').value.trim(),
 
-        primaryTopic: window._isYouTube ? '' : document.getElementById('primaryTopic').value,
-        otherTopics: window._isYouTube ? [] : getMultiSelectValues('otherTopics'),
+        primaryTopic: document.getElementById('primaryTopic').value,
+        otherTopics: getMultiSelectValues('otherTopics'),
 
         tdp: document.getElementById('tdp').value,
         salesTactic: document.getElementById('salesTactic').value,
         marketingProgram: document.getElementById('marketingProgram').value,
         taxonomyMappingNotes: document.getElementById('taxonomyMappingNotes').value.trim(),
-        syntheticVoice: document.getElementById('syntheticVoice').checked ? 'No' : 'Yes',
-        translation: document.getElementById('translation').checked ? 'No' : 'Yes',
+        syntheticVoice: window._isYouTube ? '' : (document.getElementById('syntheticVoice').checked ? 'No' : 'Yes'),
+        translation: window._isYouTube ? '' : (document.getElementById('translation').checked ? 'No' : 'Yes'),
         mobileFriendly: document.getElementById('requirementsConfirmed').checked ? 'Yes' : 'No',
         group: document.getElementById('group').value.trim(),
         duration: document.getElementById('duration').value.trim(),
@@ -1289,18 +1293,23 @@
       }
 
       if (!form.descriptionWithoutGid) missing.push('Description');
-      if (!window._isYouTube) {
-        if (!form.descriptionForSeo) missing.push('Description for SEO');
-        if (!form.language.length) missing.push('Language');
-        if (form.language.includes('Other') && !form.languageOther) {
-          missing.push('Other Language');
-        }
-        if (!form.seoKeywords) missing.push('Keywords for SEO');
+
+      // Language required for Arcade, optional for YouTube
+      if (!window._isYouTube && !form.language.length) missing.push('Language');
+      if (form.language.includes('Other') && !form.languageOther) {
+        missing.push('Other Language');
       }
 
-      if (!form.ctaLinks || form.ctaLinks.length < 1) {
-        missing.push('At least 1 CTA link');
+      // SEO fields and CTA links required for Arcade, optional for YouTube
+      if (!window._isYouTube) {
+        if (!form.descriptionForSeo) missing.push('Description for SEO');
+        if (!form.seoKeywords) missing.push('Keywords for SEO');
+        if (!form.ctaLinks || form.ctaLinks.length < 1) {
+          missing.push('At least 1 CTA link');
+        }
       }
+
+      // CTA links: 1-3 required for Arcade, 0-3 optional for YouTube
       if (form.ctaLinks && form.ctaLinks.length > 3) {
         missing.push('Maximum 3 CTA links');
       }
@@ -1321,6 +1330,7 @@
         missing.push('Other Related Products');
       }
 
+      // Primary Topic required for Arcade, optional for YouTube
       if (!window._isYouTube && !form.primaryTopic) missing.push('Primary Topic');
 
       if (!form.tdp) missing.push('Technology Decision Point');
@@ -1413,8 +1423,27 @@ async function extractGuide() {
     // Set YouTube flag and populate YouTube fields
     window._isYouTube = currentExtractedGuide.isYouTube === true;
     if (window._isYouTube) {
-      document.getElementById('youtubeChannel').value = currentExtractedGuide.youtubeChannel || '';
-      document.getElementById('youtubePublishedAt').value = currentExtractedGuide.youtubePublishedAt || '';
+      // Populate channel - show helper if auto-populated
+      const channelField = document.getElementById('youtubeChannel');
+      const channelHelper = document.getElementById('youtubeChannelHelper');
+      if (currentExtractedGuide.youtubeChannel) {
+        channelField.value = currentExtractedGuide.youtubeChannel;
+        if (channelHelper) channelHelper.style.display = 'block';
+      } else {
+        channelField.value = '';
+        if (channelHelper) channelHelper.style.display = 'none';
+      }
+
+      // Populate publish date - show helper if auto-populated
+      const publishedField = document.getElementById('youtubePublishedAt');
+      const publishedHelper = document.getElementById('youtubePublishedAtHelper');
+      if (currentExtractedGuide.youtubePublishedAt) {
+        publishedField.value = currentExtractedGuide.youtubePublishedAt;
+        if (publishedHelper) publishedHelper.style.display = 'block';
+      } else {
+        publishedField.value = '';
+        if (publishedHelper) publishedHelper.style.display = 'none';
+      }
 
       const formatField = document.getElementById('youtubeFormat');
       if (formatField && currentExtractedGuide.youtubeFormat) {
@@ -1426,8 +1455,40 @@ async function extractGuide() {
         document.getElementById('duration').value = currentExtractedGuide.youtubeDuration;
       }
 
+      // Auto-populate series if inferred
+      if (currentExtractedGuide.youtubeSeriesInferred) {
+        document.getElementById('youtubeSeries').value = currentExtractedGuide.youtubeSeriesInferred;
+      }
+
+      // Auto-populate access classification if available
+      if (currentExtractedGuide.youtubeAccessClassification) {
+        const accessField = document.getElementById('youtubeAccessClassification');
+        if (accessField) accessField.value = currentExtractedGuide.youtubeAccessClassification;
+      }
+
+      // Auto-populate livestream date if available
+      if (currentExtractedGuide.youtubeLiveDate) {
+        document.getElementById('youtubeLiveDate').value = currentExtractedGuide.youtubeLiveDate;
+      }
+
+      // Auto-populate published quarter if available
+      if (currentExtractedGuide.youtubePublishedQuarter) {
+        const quarterField = document.getElementById('quarter');
+        if (quarterField && !quarterField.value) {
+          quarterField.value = currentExtractedGuide.youtubePublishedQuarter;
+        }
+      }
+
       // Show/hide livestream fields based on format
       toggleYouTubeLivestreamFields();
+
+      // Default Destination Channels to Interact Hub for YouTube (unless already modified by creator)
+      if (!document.getElementById('distInteractHub').checked &&
+          !document.getElementById('distPublicSite').checked &&
+          !document.getElementById('distEventCampaigns').checked &&
+          !document.getElementById('distNone').checked) {
+        document.getElementById('distInteractHub').checked = true;
+      }
 
       // Show YouTube fields, hide Arcade-only fields
       toggleYouTubeFields(true);
