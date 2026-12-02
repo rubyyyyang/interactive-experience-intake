@@ -75,9 +75,13 @@ test('Medium and low confidence use amber indicator', () => {
 });
 
 // Test: needs-input yellow background removed
-test('Persistent yellow background removed from incomplete fields', () => {
-  if (html.includes('.needs-input { background: #fefce8')) {
-    throw new Error('needs-input yellow background still present - should be removed');
+test('needs-input class used for required field highlighting', () => {
+  if (!html.includes('.needs-input { background: #fefce8')) {
+    throw new Error('needs-input yellow background should be defined for required fields');
+  }
+  // Verify it's auto-removed when populated via event listeners
+  if (!html.includes("classList.remove('needs-input')")) {
+    throw new Error('needs-input should be auto-removed when field is populated');
   }
 });
 

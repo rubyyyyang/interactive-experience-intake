@@ -80,21 +80,23 @@ test('YouTube format field exists in form', () => {
   }
 });
 
-test('YouTube channel field exists and is readonly', () => {
+test('YouTube channel field exists and allows manual entry', () => {
   if (!indexHtml.includes('id="youtubeChannel"')) {
     throw new Error('YouTube channel field should exist');
   }
-  if (!indexHtml.match(/id="youtubeChannel"[^>]*readonly/)) {
-    throw new Error('YouTube channel should be readonly (auto-populated from API)');
+  // Should NOT be readonly to allow manual fallback
+  if (indexHtml.match(/id="youtubeChannel"[^>]*readonly/)) {
+    throw new Error('YouTube channel should allow manual entry when API fails');
   }
 });
 
-test('YouTube publish date field exists and is readonly', () => {
+test('YouTube publish date field exists and allows manual entry', () => {
   if (!indexHtml.includes('id="youtubePublishedAt"')) {
     throw new Error('YouTube publish date field should exist');
   }
-  if (!indexHtml.match(/id="youtubePublishedAt"[^>]*readonly/)) {
-    throw new Error('YouTube publish date should be readonly (auto-populated from API)');
+  // Should use type="date" for manual fallback
+  if (!indexHtml.match(/id="youtubePublishedAt"[^>]*type="date"/)) {
+    throw new Error('YouTube publish date should use date input type');
   }
 });
 
@@ -134,9 +136,10 @@ test('Arcade-only fields use yt-hide class', () => {
   }
 });
 
-test('Primary Topic uses yt-hide class', () => {
-  if (!indexHtml.match(/id="primaryTopic"[^>]*class="yt-hide"/)) {
-    throw new Error('Primary Topic should be hidden for YouTube (Topics not used for YouTube)');
+test('Primary Topic NOT hidden for YouTube', () => {
+  // Primary Topic is optional for YouTube but not hidden
+  if (indexHtml.match(/id="primaryTopic"[^>]*class="[^"]*yt-hide/)) {
+    throw new Error('Primary Topic should NOT be hidden - it is optional for YouTube');
   }
 });
 
@@ -234,12 +237,13 @@ test('AI prompt clarifies YouTube metadata is API-only', () => {
   }
 });
 
-test('AI prompt instructs to skip Topics for YouTube', () => {
-  if (!gemini.includes('Do NOT generate primary_topic_suggestion or other_topics_suggestion for YouTube')) {
-    throw new Error('AI should NOT generate Topics for YouTube');
+test('AI prompt allows Topics for YouTube when supported', () => {
+  // Topics are now optional for YouTube - generated when metadata supports it
+  if (gemini.includes('Do NOT generate primary_topic_suggestion or other_topics_suggestion for YouTube')) {
+    throw new Error('AI should generate Topics for YouTube when supported by metadata');
   }
-  if (!gemini.includes('Topics are only used for interactive demos')) {
-    throw new Error('AI should understand Topics are Arcade-only');
+  if (!gemini.includes('suggest a Topic when the title and description provide sufficient evidence')) {
+    throw new Error('AI should suggest Topics for YouTube when clear from metadata');
   }
 });
 

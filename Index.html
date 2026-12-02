@@ -564,7 +564,7 @@
 
     <div class="row">
       <div>
-        <label>Content type <span class="required-note">*</span></label>
+        <label>Content type <span class="required-note arcade-only">*</span></label>
         <select id="contentType"></select>
         <input id="contentTypeOther" placeholder="Explain other content type" style="display:none;">
         <div class="helper">
@@ -1015,10 +1015,8 @@
       document.querySelectorAll('.yt-hide').forEach(function(el) {
         el.style.display = isYt ? 'none' : '';
       });
-      if (isYt) {
-        document.getElementById('primaryTopic').value = '';
-        clearMultiSelect('otherTopics');
-      }
+      // Do NOT clear Primary Topic or Related Topics - they are optional for YouTube
+      // and may have AI-generated values
     }
 
     function toggleDistributionChannel(clickedId) {
@@ -1078,6 +1076,11 @@
     function toggleYouTubeFields(isYouTube) {
       if (isYouTube) {
         document.body.classList.add('youtube-mode');
+        // Remove inline display:none from yt-only sections
+        const ytOnlyElements = document.querySelectorAll('.yt-only');
+        ytOnlyElements.forEach(function(el) {
+          el.style.display = '';
+        });
       } else {
         document.body.classList.remove('youtube-mode');
       }
@@ -1280,7 +1283,8 @@
       if (!form.demoTitle) missing.push('Final Demo Title');
       if (!form.creationLink) missing.push('Creation Link');
 
-      if (!form.contentType) missing.push('Content Type');
+      // Content Type required for Arcade, optional for YouTube
+      if (!window._isYouTube && !form.contentType) missing.push('Content Type');
       if (form.contentType === 'Other' && !form.contentTypeOther) {
         missing.push('Other Content Type explanation');
       }
@@ -1479,6 +1483,30 @@ async function extractGuide() {
         }
       }
 
+      // Prefill Language from API metadata if available
+      if (currentExtractedGuide.youtubeDefaultLanguage) {
+        const lang = currentExtractedGuide.youtubeDefaultLanguage.toLowerCase();
+        const languageField = document.getElementById('language');
+        if (languageField) {
+          // Map common language codes to field options
+          const languageMap = {
+            'en': 'English',
+            'es': 'Spanish',
+            'pt': 'Portuguese',
+            'de': 'German',
+            'fr': 'French',
+            'ko': 'Korean',
+            'zh': 'Chinese'
+          };
+          const mappedLang = languageMap[lang] || languageMap[lang.substring(0, 2)];
+          if (mappedLang) {
+            Array.from(languageField.options).forEach(function(opt) {
+              opt.selected = opt.value === mappedLang;
+            });
+          }
+        }
+      }
+
       // Show/hide livestream fields based on format
       toggleYouTubeLivestreamFields();
 
@@ -1556,11 +1584,34 @@ async function extractGuide() {
       currentExtractedGuide.warnings || []
     );
   } catch (err) {
-    setStatus(
-      'extractStatus',
-      err && err.message ? err.message : String(err),
-      'error'
-    );
+    const errorMsg = err && err.message ? err.message : String(err);
+    setStatus('extractStatus', errorMsg, 'error');
+
+    // Manual fallback for YouTube when API extraction fails
+    const isYtUrl = /(?:youtube\.com|youtu\.be)/.test(arcadeUrl);
+    if (isYtUrl) {
+      // Enable manual YouTube entry mode
+      window._isYouTube = true;
+      currentExtractedGuide = {
+        isYouTube: true,
+        sourceUrl: arcadeUrl,
+        shareUrl: arcadeUrl,
+        title: '',
+        bodyText: '',
+        stepTexts: [],
+        warnings: ['YouTube API extraction failed. Please enter metadata manually.']
+      };
+
+      document.getElementById('creationLink').value = arcadeUrl;
+      document.getElementById('guideTitle').value = '';
+      document.getElementById('extractedCard').style.display = 'block';
+      toggleYouTubeFields(true);
+
+      // Show helper for manual entry
+      setStatus('extractStatus',
+        'YouTube API extraction failed. The form below is ready for manual metadata entry. Click "Generate Draft" when you\'ve entered the basic information, or proceed directly to the form.',
+        'error');
+    }
   } finally {
     isExtracting = false;
     const extractBtn = document.getElementById('extractButton');
@@ -1619,7 +1670,58 @@ function highlightEmptyRequired() {
       el.classList.remove('needs-input');
     }
   });
+  highlightPathSpecificRequired();
   updateDistChannelHighlight();
+}
+
+function highlightPathSpecificRequired() {
+  // Path-specific required fields
+  const arcadeOnlyRequired = ['primaryTopic', 'contentType', 'descriptionForSeo', 'seoKeywords'];
+  const youtubeOnlyRequired = ['youtubeFormat', 'youtubeChannel', 'youtubePublishedAt'];
+
+  if (!window._isYouTube) {
+    // Arcade mode: highlight arcade-only required fields
+    arcadeOnlyRequired.forEach(function(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!el.value || el.value.trim() === '') {
+        el.classList.add('needs-input');
+      } else {
+        el.classList.remove('needs-input');
+      }
+    });
+    // Remove highlighting from YouTube-only fields
+    youtubeOnlyRequired.forEach(function(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('needs-input');
+    });
+  } else {
+    // YouTube mode: highlight YouTube-only required fields
+    youtubeOnlyRequired.forEach(function(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!el.value || el.value.trim() === '') {
+        el.classList.add('needs-input');
+      } else {
+        el.classList.remove('needs-input');
+      }
+    });
+    // Remove highlighting from arcade-only required fields
+    arcadeOnlyRequired.forEach(function(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('needs-input');
+    });
+  }
+
+  // CTA links: 1+ required for Arcade, optional for YouTube
+  const ctaLink1 = document.getElementById('ctaLink1');
+  if (ctaLink1) {
+    if (!window._isYouTube && (!ctaLink1.value || ctaLink1.value.trim() === '')) {
+      ctaLink1.classList.add('needs-input');
+    } else {
+      ctaLink1.classList.remove('needs-input');
+    }
+  }
 }
 
 function attachRequiredFieldListeners() {
@@ -1859,9 +1961,18 @@ try {
 
         const draft = data.draft;
 
-        setSelectValue('contentType', 'Technical Walkthrough');
+        // Content Type optional for YouTube, default Technical Walkthrough for Arcade
+        if (!window._isYouTube) {
+          setSelectValue('contentType', 'Technical Walkthrough');
+        }
         document.getElementById('contentTypeOther').value = '';
-        setSelectValue('quarter', getCurrentQuarter());
+
+        // Preserve extracted YouTube published quarter, use current quarter for Arcade
+        if (window._isYouTube && currentExtractedGuide && currentExtractedGuide.youtubePublishedQuarter) {
+          setSelectValue('quarter', currentExtractedGuide.youtubePublishedQuarter);
+        } else {
+          setSelectValue('quarter', getCurrentQuarter());
+        }
         document.getElementById('languageOther').value = '';
         document.getElementById('primaryProductOther').value = '';
         document.getElementById('otherProductsOther').value = '';
