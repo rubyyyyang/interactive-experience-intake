@@ -79,27 +79,23 @@ function buildArcadeUrlInfo_(originalUrl, arcadeId, urlType) {
   };
 }
 
-function extractYouTubeContent_(url, videoId) {
-  var resp = YouTube.Videos.list('snippet,contentDetails', { id: videoId });
-  if (!resp.items || resp.items.length === 0) {
-    throw new Error('YouTube video not found or is private.');
+function extractYouTubeContent_(url) {
+  const result = extractYouTubeMetadata_(url);
+
+  if (!result.success) {
+    throw new Error(result.error || 'YouTube extraction failed');
   }
-  var snippet = resp.items[0].snippet;
-  var details = resp.items[0].contentDetails;
-  var description = snippet.description || '';
-  var durMatch = (details.duration || '').match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
-  var secs = durMatch
-    ? (parseInt(durMatch[1]||0)*3600 + parseInt(durMatch[2]||0)*60 + parseInt(durMatch[3]||0))
-    : 0;
-  var duration = Math.floor(secs/60) + ':' + (secs%60 < 10 ? '0' : '') + secs%60;
+
+  const description = result.description || '';
+
   return {
     extractedGuide: {
       isYouTube: true,
-      arcadeId: videoId,
+      arcadeId: result.videoId,
       sourceUrl: url,
       shareUrl: url,
       guideUrl: url,
-      title: snippet.title || '',
+      title: result.title || '',
       stepTexts: description
         ? description.substring(0, 1500).split('\n').filter(function(l) { return l.trim(); })
         : [],
@@ -109,17 +105,23 @@ function extractYouTubeContent_(url, videoId) {
       links: [],
       bodyText: description,
       warnings: [],
-      youtubeChannel: snippet.channelTitle || '',
-      youtubeDuration: duration,
-      youtubePublishedAt: snippet.publishedAt ? snippet.publishedAt.substring(0, 10) : ''
+      youtubeChannel: result.channel || '',
+      youtubeChannelId: result.channelId || '',
+      youtubeDuration: result.duration || '',
+      youtubePublishedAt: result.publishedAt || '',
+      youtubePublishedQuarter: result.publishedQuarter || '',
+      youtubeFormat: result.format || 'Video',
+      youtubeLiveStatus: result.liveStatus || null,
+      youtubeThumbnailUrl: result.thumbnailUrl || ''
     }
   };
 }
 
 function extractGuideContent(payload) {
   var inputUrl = ((typeof payload === 'object' ? payload.arcadeUrl || payload.url : payload) || '').trim();
-  var ytMatch = inputUrl.match(/(?:youtu\.be\/|watch\?v=|&v=|embed\/)([A-Za-z0-9_\-]{11})/);
-  if (ytMatch) return extractYouTubeContent_(inputUrl, ytMatch[1]);
+  if (isYouTubeUrl_(inputUrl)) {
+    return extractYouTubeContent_(inputUrl);
+  }
 
   const arcadeUrl = typeof payload === 'string'
     ? payload
@@ -771,7 +773,7 @@ You are helping prepare an intake submission for a Red Hat ${contentTypePhrase}.
 Use only the guide content provided below. Do not invent product features, metrics, customer names, claims, or unsupported benefits.
 
 ${isYouTube
-  ? 'This is a YouTube video. Base your analysis on the video title and description provided below.'
+  ? 'This is a YouTube video. Base your analysis ONLY on the video title and description extracted via YouTube Data API. You have NOT analyzed the video content, transcript, or visuals — only the metadata provided by the creator. If the title and description lack sufficient detail for a field, mark it for creator confirmation rather than inferring unsupported details.'
   : 'The guide\'s step-by-step screenshots are attached in sequence. Treat them as if you are watching the full demo video from start to finish. Each image is labeled with its step number and text description. Go through every step in order and build a complete mental picture of:\n- What product or solution is being demonstrated\n- What the user does at each stage (install, configure, connect, create, deploy, etc.)\n- What UI screens, dialogs, and navigation elements appear\n- What the end result or outcome of the demo is'}
 Use this full understanding of the demo flow to inform every field in your response — especially the description, product suggestions, and SEO keywords.
 
@@ -820,8 +822,8 @@ Description + tour highlights (these two fields are displayed together as one co
 
 description_without_gid — the opening paragraph (high-level "what and why"):
 - EXACTLY 2 sentences, 30-50 words. No third sentence allowed.
-- Sentence 1: Focus on WHY this matters — what the user gains or what problem it solves. ${isYouTube ? 'E.g., "This YouTube video shows how [product] [solves problem / enables outcome] for [audience]."' : 'E.g., "This interactive demo helps [audience] [benefit/value] with [product]." or "See how [product] [solves problem / enables outcome] for [audience]."'}
-- Sentence 2: Briefly state the scope at a high level WITHOUT naming steps. E.g., "It walks through the full [setup / onboarding / workflow] experience from start to finish."
+- Sentence 1: Focus on WHY this matters — what the user gains or what problem it solves. ${isYouTube ? 'E.g., "This YouTube video demonstrates how [product] [solves problem / enables outcome] for [audience]." Use "demonstrates" or "explains" rather than implying you watched the video content.' : 'E.g., "This interactive demo helps [audience] [benefit/value] with [product]." or "See how [product] [solves problem / enables outcome] for [audience]."'}
+- Sentence 2: Briefly state the scope at a high level WITHOUT naming steps. ${isYouTube ? 'E.g., "Based on the video description, it covers the [setup / workflow / architecture] from start to finish."' : 'E.g., "It walks through the full [setup / onboarding / workflow] experience from start to finish."'}
 - BANNED patterns — if ANY appear, rewrite before returning:
   * Action verbs from the demo (installing, configuring, connecting, enabling, activating, generating, deploying, creating, setting up, signing in, reviewing, accepting, providing, migrating, building)
   * "It covers" followed by anything
@@ -899,8 +901,8 @@ field_confidence rules:
 AI generation details rules:
 * confidence_notes will be shown in the "How this draft was generated" section.
 * Include 4 to 6 short notes.
-* The FIRST note must be a brief demo flow summary: describe the full journey the demo takes the user through, from beginning to end, in one sentence. For example: "Demo walks through installing the Ansible VS Code extension, enabling Lightspeed, connecting a Red Hat account, activating a 90-day trial, and generating a playbook."
-* The SECOND note should mention what was visually identified from the screenshots that text alone would not reveal (e.g., product branding, UI layout, specific dialog screens, navigation paths).
+* ${isYouTube ? 'The FIRST note must clarify the metadata source: "Analysis based on YouTube API metadata only (title, description, channel). Video content and transcript were not analyzed."' : 'The FIRST note must be a brief demo flow summary: describe the full journey the demo takes the user through, from beginning to end, in one sentence. For example: "Demo walks through installing the Ansible VS Code extension, enabling Lightspeed, connecting a Red Hat account, activating a 90-day trial, and generating a playbook."'}
+* ${isYouTube ? 'The SECOND note should summarize what the video description indicates the content covers.' : 'The SECOND note should mention what was visually identified from the screenshots that text alone would not reveal (e.g., product branding, UI layout, specific dialog screens, navigation paths).'}
 * Remaining notes: focus on how the guide content was interpreted.
 * Mention the main content signal, such as setup flow, migration flow, backup workflow, trial activation, or product overview.
 * Mention any important assumptions made from the guide title, step text, or repeated product terms.

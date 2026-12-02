@@ -382,6 +382,18 @@ const FIELD_OPTIONS = {
   yesNo: [
     'Yes',
     'No'
+  ],
+
+  youtubeFormats: [
+    'Video',
+    'Short',
+    'Livestream'
+  ],
+
+  youtubeAccessClassifications: [
+    'Public',
+    'Unlisted',
+    'Private'
   ]
 };
 

@@ -590,6 +590,53 @@
     <label>Estimated duration</label>
     <input id="duration" placeholder="e.g., 3 minutes">
 
+    <!-- YouTube-specific fields -->
+    <div class="yt-only" style="display:none;">
+      <div class="row">
+        <div>
+          <label>Video Format <span class="required-note">*</span></label>
+          <select id="youtubeFormat"></select>
+          <div class="helper">Auto-detected from YouTube. Correct if needed.</div>
+        </div>
+
+        <div>
+          <label>Access Classification</label>
+          <select id="youtubeAccessClassification"></select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>YouTube Channel <span class="required-note">*</span></label>
+          <input id="youtubeChannel" readonly>
+        </div>
+
+        <div>
+          <label>Publish Date <span class="required-note">*</span></label>
+          <input id="youtubePublishedAt" readonly>
+        </div>
+      </div>
+
+      <label>YouTube Series (optional)</label>
+      <input id="youtubeSeries" placeholder="e.g., Red Hat OpenShift Deep Dives">
+      <div class="helper">If this video is part of a series or playlist, name it here.</div>
+
+      <div id="youtubeLivestreamFields" style="display:none;">
+        <label>Livestream Event Name</label>
+        <input id="youtubeLivestreamEvent" placeholder="e.g., Red Hat Summit 2026">
+
+        <label>Speakers</label>
+        <input id="youtubeSpeakers" placeholder="e.g., Jane Doe, John Smith">
+
+        <label>Live Event Date</label>
+        <input id="youtubeLiveDate" type="date">
+      </div>
+
+      <label>Language and Captions</label>
+      <textarea id="youtubeLanguageCaptions" placeholder="e.g., English audio with Spanish and German subtitles" style="min-height:60px;"></textarea>
+      <div class="helper">Describe the primary language and available subtitle/caption options.</div>
+    </div>
+
     <label>Primary product featured? <span class="required-note">*</span></label>
     <select id="primaryProduct"></select>
     <input id="primaryProductOther" placeholder="Product name not in the list" style="display:none;">
@@ -931,6 +978,8 @@
       populateSelect('tdp', options.tdps);
       populateSelect('salesTactic', options.salesTactics);
       populateSelect('marketingProgram', options.marketingPrograms);
+      populateSelect('youtubeFormat', options.youtubeFormats, false);
+      populateSelect('youtubeAccessClassification', options.youtubeAccessClassifications);
 
       // Set default values
       setSelectValue('vertical', 'No, it is applicable to multiple verticals');
@@ -946,6 +995,7 @@
       document.getElementById('tdp').addEventListener('change', toggleTaxonomyMappingNotes);
       document.getElementById('salesTactic').addEventListener('change', toggleTaxonomyMappingNotes);
       document.getElementById('marketingProgram').addEventListener('change', toggleTaxonomyMappingNotes);
+      document.getElementById('youtubeFormat').addEventListener('change', toggleYouTubeLivestreamFields);
     }
 
     function toggleTaxonomyMappingNotes() {
@@ -1019,6 +1069,29 @@
 
       document.getElementById('eventOther').style.display =
         document.getElementById('event').value === 'Other' ? 'block' : 'none';
+    }
+
+    function toggleYouTubeFields(isYouTube) {
+      const ytOnlyElements = document.querySelectorAll('.yt-only');
+      const ytHideElements = document.querySelectorAll('.yt-hide');
+
+      ytOnlyElements.forEach(function(el) {
+        el.style.display = isYouTube ? '' : 'none';
+      });
+
+      ytHideElements.forEach(function(el) {
+        el.style.display = isYouTube ? 'none' : '';
+      });
+    }
+
+    function toggleYouTubeLivestreamFields() {
+      const formatField = document.getElementById('youtubeFormat');
+      const livestreamFields = document.getElementById('youtubeLivestreamFields');
+
+      if (!formatField || !livestreamFields) return;
+
+      const isLivestream = formatField.value === 'Livestream';
+      livestreamFields.style.display = isLivestream ? 'block' : 'none';
     }
 
     function getCurrentQuarter() {
@@ -1173,7 +1246,18 @@
         ].filter(Boolean),
         requirementsConfirmed: document.getElementById('requirementsConfirmed').checked,
         aiConfidenceNotes: document.getElementById('aiConfidenceNotes').value.trim(),
-        aiFieldsNeedingConfirmation: ''
+        aiFieldsNeedingConfirmation: '',
+
+        // YouTube-specific fields
+        youtubeFormat: window._isYouTube ? (document.getElementById('youtubeFormat').value || 'Video') : '',
+        youtubeChannel: window._isYouTube ? document.getElementById('youtubeChannel').value.trim() : '',
+        youtubePublishedAt: window._isYouTube ? document.getElementById('youtubePublishedAt').value.trim() : '',
+        youtubeSeries: window._isYouTube ? document.getElementById('youtubeSeries').value.trim() : '',
+        youtubeLanguageCaptions: window._isYouTube ? document.getElementById('youtubeLanguageCaptions').value.trim() : '',
+        youtubeAccessClassification: window._isYouTube ? document.getElementById('youtubeAccessClassification').value : '',
+        youtubeLivestreamEvent: window._isYouTube && document.getElementById('youtubeFormat').value === 'Livestream' ? document.getElementById('youtubeLivestreamEvent').value.trim() : '',
+        youtubeSpeakers: window._isYouTube && document.getElementById('youtubeFormat').value === 'Livestream' ? document.getElementById('youtubeSpeakers').value.trim() : '',
+        youtubeLiveDate: window._isYouTube && document.getElementById('youtubeFormat').value === 'Livestream' ? document.getElementById('youtubeLiveDate').value.trim() : ''
       };
     }
 
@@ -1250,6 +1334,13 @@
       if (!form.distributionChannels || form.distributionChannels.length === 0) missing.push('Where to include this content');
       if (!window._isYouTube && !form.requirementsConfirmed) missing.push('Requirements confirmation checkbox');
 
+      // YouTube-specific validation
+      if (window._isYouTube) {
+        if (!form.youtubeFormat) missing.push('Video Format');
+        if (!form.youtubeChannel) missing.push('YouTube Channel');
+        if (!form.youtubePublishedAt) missing.push('Publish Date');
+      }
+
       return { missing, warnings };
     }
 function setGuideSuccessStatus(id, guideUrl, warnings) {
@@ -1318,6 +1409,31 @@ async function extractGuide() {
 
     document.getElementById('bodyText').value =
       currentExtractedGuide.bodyText || '';
+
+    // Set YouTube flag and populate YouTube fields
+    window._isYouTube = currentExtractedGuide.isYouTube === true;
+    if (window._isYouTube) {
+      document.getElementById('youtubeChannel').value = currentExtractedGuide.youtubeChannel || '';
+      document.getElementById('youtubePublishedAt').value = currentExtractedGuide.youtubePublishedAt || '';
+
+      const formatField = document.getElementById('youtubeFormat');
+      if (formatField && currentExtractedGuide.youtubeFormat) {
+        formatField.value = currentExtractedGuide.youtubeFormat;
+      }
+
+      // Auto-populate duration from YouTube
+      if (currentExtractedGuide.youtubeDuration) {
+        document.getElementById('duration').value = currentExtractedGuide.youtubeDuration;
+      }
+
+      // Show/hide livestream fields based on format
+      toggleYouTubeLivestreamFields();
+
+      // Show YouTube fields, hide Arcade-only fields
+      toggleYouTubeFields(true);
+    } else {
+      toggleYouTubeFields(false);
+    }
 
     document.getElementById('extractedCard').style.display = 'block';
 

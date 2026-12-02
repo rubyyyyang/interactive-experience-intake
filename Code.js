@@ -116,6 +116,11 @@ function submitIntakeForReview(payload) {
 
   if (!form) throw new Error('Missing form data');
 
+  // Milestone 2B: Block YouTube submissions until Milestone 2C repository mapping is complete
+  if (extractedGuide && extractedGuide.isYouTube === true) {
+    throw new Error('YouTube submissions are not yet enabled. Milestone 2C (repository mapping and submission flow) is required before YouTube content can be submitted. Please check back after the next deployment.');
+  }
+
   const submittedAt = new Date().toISOString();
   const globalId = Utilities.getUuid();
 
