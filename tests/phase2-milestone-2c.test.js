@@ -180,18 +180,20 @@ test('submitYouTubeToResponses function exists', () => {
   }
 });
 
-test('YouTube submission routes to YouTube_Responses', () => {
-  if (!code.includes('return submitYouTubeToResponses_(payload)')) {
-    throw new Error('YouTube submissions should route to submitYouTubeToResponses_');
+test('Corrected YouTube submission function exists', () => {
+  // Corrected function exists but guard prevents routing until verification complete
+  if (!code.includes('function submitYouTubeToResponses_(payload)')) {
+    throw new Error('Corrected submitYouTubeToResponses_ function should exist');
   }
 });
 
-test('Submission guard removed for completed 2C', () => {
-  if (code.includes('YouTube submissions are not yet enabled')) {
-    throw new Error('Submission guard should be removed after 2C completion');
+test('Submission guard temporarily in place during correction', () => {
+  // Guard restored during writer correction after independent review
+  if (!code.includes('YouTube submissions temporarily disabled')) {
+    throw new Error('Guard should be in place during correction period');
   }
-  if (code.includes('Milestone 2C (repository mapping and submission flow) is required')) {
-    throw new Error('Submission guard error message should be removed');
+  if (!code.includes('Repository writer is being corrected')) {
+    throw new Error('Guard message should explain correction in progress');
   }
 });
 
@@ -202,39 +204,39 @@ test('YouTube submission writes to YouTube_Responses sheet', () => {
 });
 
 test('YouTube submission includes duplicate check by video ID', () => {
-  if (!code.includes('Duplicate video ID found')) {
-    throw new Error('Duplicate detection should log when same video ID exists');
+  if (!code.includes('Duplicate submission')) {
+    throw new Error('Duplicate detection should throw error for existing video ID');
   }
-  if (!code.includes("indexOf('YouTube Video ID')")) {
-    throw new Error('Duplicate check should search YouTube Video ID column');
+  if (!code.includes("existing[i][0] || '').toString() === videoId")) {
+    throw new Error('Duplicate check should compare existing video IDs');
   }
 });
 
-test('YouTube submission maps to 52-column schema', () => {
-  const submitFunc = code.match(/function submitYouTubeToResponses_[\s\S]+?^\}/m);
+test('YouTube submission uses header-based mapping', () => {
+  const submitFunc = code.match(/function submitYouTubeToResponses_[\s\S]+?^function /m);
   if (!submitFunc) {
     throw new Error('submitYouTubeToResponses_ function not found');
   }
-  if (!submitFunc[0].includes('const row = [')) {
-    throw new Error('Row mapping should be defined');
+  if (!submitFunc[0].includes('headerMap')) {
+    throw new Error('Should use header-based mapping');
+  }
+  if (!submitFunc[0].includes("headers.map(function(h)")) {
+    throw new Error('Should build row array from headers');
   }
   // Verify key fields are mapped
   const requiredFields = [
-    'submittedAt',
-    'email',
-    'creatorName',
-    'demoTitle',
-    'arcadeUrl',
-    'youtubeChannel',
-    'youtubeVideoId',
-    'youtubeFormat',
-    'youtubePublishedAt',
-    'youtubeDuration',
-    'globalId'
+    'Number',
+    'Status',
+    'Video Title',
+    'YouTube URL',
+    'YouTube Video ID',
+    'Global ID',
+    'Creator Email',
+    'Creator Name'
   ];
   for (const field of requiredFields) {
-    if (!submitFunc[0].includes(field)) {
-      throw new Error(`Row mapping should include ${field}`);
+    if (!submitFunc[0].includes("'" + field + "'")) {
+      throw new Error(`Header-based mapping should include ${field}`);
     }
   }
 });
@@ -262,8 +264,8 @@ test('YouTube submission preserves system-managed lifecycle fields', () => {
 });
 
 test('YouTube submission sends workflow notification', () => {
-  if (!code.includes('sendWorkflowNotification_')) {
-    throw new Error('YouTube submission should send workflow notification');
+  if (!code.includes('notifyYouTubeCreatorSubmission_')) {
+    throw new Error('YouTube submission should send notification via notifyYouTubeCreatorSubmission_');
   }
 });
 

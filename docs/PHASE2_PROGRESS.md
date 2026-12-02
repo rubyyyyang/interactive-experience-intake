@@ -203,32 +203,184 @@ Phase 2 is split into three independently committed milestones:
 
 ---
 
-## Milestone 2C: Repository Mapping (PENDING)
+## Milestone 2C: Repository Integration ✓ COMPLETE (CORRECTED)
 
-### Remaining Requirements
+### Critical Correction (2026-12-02)
 
-**YouTube_Responses Mapping:**
-- Map extracted metadata to 52-column YouTube_Responses schema
-- Map AI-generated metadata to YouTube_Responses
-- Map creator selections to YouTube_Responses
-- Handle creator overrides (format, metadata corrections)
+**Independent Review Findings:**
+Initial implementation (commit c8b3d54) used positional appendRow array that did not match actual YouTube_Responses schema. Corrected to use header-based mapping extending existing `writeToYouTubeRepo_()` pattern.
 
-**Submission Flow:**
-- Route YouTube submissions to `YouTube_Responses` tab
-- Preserve Arcade Interactive routing to `Creator_Form_Raw`
-- Maintain webhook notification system
-- Server-side validation for YouTube-specific fields
+**Submission Guard Status:**
+Temporarily restored (commit 4a6d93d) pending verification of corrected writer. Will be removed after integration testing confirms correct mapping.
 
-**Duplicate Detection:**
-- Check for existing video ID in YouTube_Responses
-- Warn creator before resubmission
-- Allow intentional resubmissions (versioning use case)
+### Implementation
 
-**Integration Testing:**
-- E2E test: YouTube URL → extraction → AI generation → submission → YouTube_Responses
-- Regression test: Arcade Interactive flow unchanged
-- Format detection accuracy validation
-- API error handling verification
+**Location:** Code.js (corrected submitYouTubeToResponses_ function), Index.html (backend-managed field separation)
+
+**Field Ownership Contract:**
+
+| Field Category | Ownership | Source | Editability |
+|---|---|---|---|
+| **Backend-Managed Source Metadata** | Server | YouTube API | Hidden, non-editable |
+| - Published Date | Server | API publishedAt | Hidden field |
+| - Duration | Server | API contentDetails.duration | Hidden field |
+| - Access Classification | Server | API status.privacyStatus | Hidden field |
+| - Quarter | Server | Derived from publishedAt | Hidden field |
+| - Video ID | Server | Extracted from source URL | Hidden field |
+| - Channel ID | Server | API channelId | Hidden field |
+| **Creator-Editable Metadata** | Creator | Form input | Visible, editable |
+| - Channel Name | Creator | Editable (populated from API) | Text input |
+| - Format | Creator | Dropdown (populated from API) | Select |
+| - Series | Creator | Optional text input | Text input |
+| - Language/Captions | Creator | Optional description | Textarea |
+| - Livestream details | Creator | Conditional on format | Text inputs |
+| **Shared Required Fields** | Creator | Form input | Visible, required |
+| - Video Title | Creator | Required (populated from API) | Text input |
+| - Description | Creator | Required (populated from API) | Textarea |
+| - Journey Stage | Creator | Required dropdown | Select |
+| - Creator Name | Creator | Required text | Text input |
+| - Creator Email | Creator | Required email | Email input |
+| - Creator Team | Creator | Required text | Text input |
+| **Optional Taxonomy Fields** | Creator | Form input | Visible, optional |
+| - Content Type | Creator | Optional for YouTube | Select |
+| - Primary Topic | Creator | Optional for YouTube | Select |
+| - Products, TDP, Sales Tactic | Creator | Optional | Selects |
+
+**YouTube_Responses Mapping Contract (52 columns):**
+
+| Column | Source | Notes |
+|---|---|---|
+| Number | Auto-assigned | sheet.getLastRow() |
+| Status | Server | 'Received' for creator submissions |
+| Video Title | Creator/API | form.demoTitle or API title |
+| YouTube URL | Creator | form.arcadeUrl (source URL) |
+| Content Type | Creator | Optional for YouTube |
+| Origin Type | Server | 'Creator Submission' (not 'Intake Form') |
+| Global ID | Server | Utilities.getUuid() |
+| Publish states | Server | Empty for new submissions |
+| Status Published Timestamp | Server | Empty until published |
+| Status Retired Timestamp | Server | Empty until retired |
+| Creator Submission Email Sent? | Server | Managed by notification system |
+| Creator Retired Email Sent? | Server | Managed by notification system |
+| Creator Submitted Timestamp | Server | ISO timestamp at submission |
+| Primary Product | Creator | AI-suggested or manual |
+| Destination Channels | Creator | Multi-select (defaults to Interact Hub) |
+| Marketing Program | Creator | Optional |
+| TDP | Creator | Optional |
+| Sales Tactic | Creator | Optional |
+| Verticals | Creator | AI-suggested or manual |
+| Event | Creator | Optional (with Other support) |
+| Relevant Links / CTAs | Creator | 0-3 links for YouTube |
+| Quarter | Server | Derived from API publishedAt |
+| Creator Name | Creator | Required |
+| Creator Email | Creator | Required |
+| Creator Team | Creator | Required (with Other support) |
+| Demo Description | Creator/API | form.description or API desc |
+| Duration | Server | API contentDetails.duration formatted |
+| YouTube Video ID | Server | Extracted from source URL |
+| YouTube Channel | Server/Creator | API channelTitle (editable for corrections) |
+| Note | Server | Empty for new submissions |
+| Source Platform | Server | 'YouTube' |
+| Video Format | Creator | form.youtubeFormat or API-detected |
+| Product | Creator | Other products (comma-separated) |
+| Language | Server/Creator | API defaultLanguage > form.language |
+| YouTube Series | Creator | Optional (or inferred from title) |
+| Access Classification | Server | API status.privacyStatus |
+| SEOWords | Creator | Optional for YouTube |
+| Description for SEO | Creator | Optional for YouTube |
+| Journey Stage | Creator | Required |
+| Primary Topic | Creator | Optional for YouTube |
+| Topic | Creator | Related topics (comma-separated) |
+| Source Published Date | Server | API publishedAt (YYYY-MM-DD) |
+| YouTube Channel ID | Server | API channelId |
+| YouTube Playlist ID | Server | Empty (future enhancement) |
+| Livestream Event | Creator | Conditional on format |
+| Livestream Speakers | Creator | Conditional on format |
+| Livestream Date | Creator/API | form or API scheduledStartTime |
+| Live Status | Server | API liveBroadcastContent |
+| Source Metadata Checked Timestamp | Server | ISO timestamp at API fetch |
+| YouTube Captions Note | Creator | Optional caption description |
+| Translation Used? | Server | Empty for YouTube |
+| Taxonomy Mapping Notes | Creator | Required when Primary Topic = Other |
+
+**Server-Side Validation:**
+- Required fields: Email, Creator Name, Creator Team, Video Title, Journey Stage, Video Format, YouTube URL
+- Conditional Taxonomy Mapping Notes: Required when Primary Topic is "Other"
+- CTA links: Maximum 3 allowed for YouTube
+- Requirements confirmation: Must be checked
+- Video ID: Must be extractable from source URL
+- Duplicate prevention: Throws error if video ID already exists
+
+**Source Access Verification:**
+- Private videos: Blocked (not accessible to public)
+- Unlisted videos: Allowed (internal content sharing use case)
+- Upcoming livestreams: Allowed (pre-registration use case)
+
+**Duplicate Prevention:**
+- LockService.getScriptLock() acquired before duplicate check
+- Checks existing YouTube Video ID column values
+- Throws error on duplicate: "Duplicate submission: This YouTube video has already been submitted"
+- Lock released after write completes
+
+**Notification Integration:**
+- notifyYouTubeCreatorSubmission_() called after successful write
+- Integrates with existing WORKFLOW_WEBHOOK_URL and AI_WORKFLOW_SECRET
+- Action: 'youtubeCreatorSubmission' (distinct from existing 'youtubeNotification')
+- Failure does not throw or affect success response
+- Record saved before notification sent (notification failure cannot lose record)
+
+**API Language Precedence:**
+- YouTube API defaultLanguage or defaultAudioLanguage takes precedence
+- Fallback to creator-selected language if API field empty
+- Preserves actual language from source rather than AI guessing
+
+**Metadata Preservation:**
+- getEditedExtractedGuide() preserves all YouTube source metadata
+- Duration from API preserved (not overwritten by step-count estimate)
+- Hidden fields populated from extraction result
+- Form collection includes hidden backend fields for server use
+
+### Test Coverage
+
+**File:** `tests/phase2-milestone-2c.test.js` (23 tests, all passing)
+**File:** `tests/phase2-milestone-2c-integration.test.js` (23 tests, all passing)
+
+**Behavioral Tests:**
+- Field ownership separation (backend-managed hidden, creator-editable visible)
+- Source information summary display
+- Metadata preservation through extraction → draft → form → submission flow
+- Form collection includes hidden backend fields
+- Validation removes Published Date from required YouTube fields
+
+**Integration Tests:**
+- Header-based mapping (not positional appendRow array)
+- getTargetSpreadsheet_() usage
+- Required header validation
+- Video ID derivation from source URL (not client hidden fields)
+- Duplicate prevention with error throw
+- Lock acquisition and release
+- Server-side validation (required fields, CTA limits, Taxonomy Mapping Notes)
+- YouTube API source metadata fetch
+- Source access and eligibility verification
+- Status "Received" and Origin Type "Creator Submission"
+- API language precedence
+- Actual duration preservation
+- Distinct timestamps (Creator Submitted, Status Published, Source Metadata Checked)
+- Notification integration with failure handling
+- Success response includes number and video ID
+
+**Verification Requirements (Pre-Production):**
+- Manual test: YouTube URL extraction and form population
+- Manual test: YouTube submission creates YouTube_Responses row with correct schema
+- Verify source info summary displays correctly
+- Verify hidden fields preserve backend metadata
+- Verify workflow notification sent
+- Verify reordered headers still produce correct mappings
+- Verify missing required headers cause zero writes
+- Verify duplicate submissions cause zero additional writes
+- Verify source access restrictions enforced
+- Verify notification failure does not duplicate or lose record
+- Verify existing Arcade behavior unchanged
 
 ---
 
@@ -349,6 +501,72 @@ Phase 2 is split into three independently committed milestones:
 
 ---
 
+---
+
+## Milestone 2C: Completion Summary (CORRECTED)
+
+**Changes:**
+- Replaced incorrect positional appendRow implementation with header-based mapping
+- Extended writeToYouTubeRepo_() pattern for creator submissions
+- Added submitYouTubeToResponses_() with server-side validation, duplicate prevention, source access verification
+- Added validateYouTubeSubmission_() for required fields, conditional rules, CTA limits
+- Added fetchYouTubeSourceMetadata_() for API metadata retrieval
+- Added verifyYouTubeSourceEligibility_() for source access checks
+- Added notifyYouTubeCreatorSubmission_() for workflow notification
+- Separated backend-managed fields (hidden) from creator-editable fields (visible)
+- Added read-only source information summary display
+- Updated getEditedExtractedGuide() to preserve YouTube metadata
+- Removed youtubePublishedAt from required validation fields
+- Temporarily restored submission guard pending verification
+
+**Files Modified:**
+- Code.js (corrected YouTube writer with header-based mapping, validation, eligibility checks)
+- Index.html (backend-managed fields hidden, source info summary, metadata preservation)
+- package.json (added phase2-milestone-2c-integration.test.js)
+- tests/phase2-milestone-2c.test.js (updated for corrected implementation)
+- tests/phase2-milestone-2b.test.js (updated guard expectations)
+- tests/phase2-milestone-2b-corrections.test.js (updated Published Date field type)
+
+**Files Added:**
+- tests/phase2-milestone-2c-integration.test.js (23 behavioral integration tests)
+- Code_YouTubeWriter_Corrected.js (source for corrected writer, merged into Code.js)
+
+**Files Deleted:**
+- Code_YouTubeSubmission.js (incorrect positional array implementation removed)
+
+**Test Results:**
+- 23/23 Milestone 2C tests passing
+- 23/23 Milestone 2C integration tests passing
+- 35/35 Milestone 2B tests passing (updated for corrections)
+- 44/44 Milestone 2B corrections tests passing
+- 25/25 Milestone 2B defect fixes tests passing
+- 20/20 Milestone 2A tests passing
+- 0 regressions to existing Phase 1 tests
+
+**Ready for:**
+- Pre-production verification (manual testing with actual YouTube URLs)
+- Guard removal after verification complete
+- Deployment to DEV HEAD
+- Production deployment after E2E testing
+
+**Blockers:**
+- Submission guard in place until verification complete
+- Independent review required before guard removal
+
+**Critical Corrections Applied:**
+1. Header-based mapping replaces positional array
+2. getTargetSpreadsheet_() usage for spreadsheet access
+3. Video ID derived from source URL (not client hidden fields)
+4. Duplicate prevention throws error (not logs and allows)
+5. Server-side validation enforced before write
+6. Source access verification blocks private videos
+7. API language takes precedence over client metadata
+8. Lock acquired before duplicate check and write
+9. Notification failure does not throw or affect success
+10. Status "Received" and Origin Type "Creator Submission" for creator submissions
+
+---
+
 **Last Updated:** 2026-12-02  
-**Current Milestone:** 2A and 2B complete, 2C pending  
-**Next Step:** Commit Milestone 2B, begin Milestone 2C implementation or deploy to DEV for extraction/form testing
+**Current Milestone:** 2A and 2B complete, 2C corrected and awaiting verification  
+**Next Step:** Manual verification, guard removal, DEV deployment
