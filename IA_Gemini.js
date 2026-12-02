@@ -863,7 +863,7 @@ SEO rules:
 - Do not include competitor names unless the guide content clearly mentions them.
 
 Important field rules:
-- Do not decide content_type_suggestion. Return an empty string for content_type_suggestion. The creator must choose Content Type.
+- ${isYouTube ? 'For YouTube videos, you may suggest a Content Type from the allowed options if clearly supported by the video metadata. If unclear, return an empty string and add "content_type_suggestion" to fields_needing_creator_confirmation.' : 'Do not decide content_type_suggestion. Return an empty string for content_type_suggestion. The creator must choose Content Type.'}
 - For journey_stage_suggestion, choose only from the allowed Journey Stage options (Discover, Learn, Evaluate) based on the demo's primary purpose:
   * Discover: Demos that introduce products, showcase capabilities, or raise awareness (e.g., product overviews, feature highlights, what's new)
   * Learn: Demos that teach how to use features, explain concepts, or provide technical education (e.g., configuration walkthroughs, how-to guides, best practices)
@@ -911,7 +911,7 @@ AI generation details rules:
 * Mention any important assumptions made from the guide title, step text, or repeated product terms.
 * Mention weak or missing evidence only if it affects review.
 * Do not comment on every field.
-* Do not mention fields left blank by instruction, such as Content Type or Group.
+* Do not mention fields left blank by instruction, such as ${isYouTube ? 'Group' : 'Content Type or Group'}.
 * Do not say "as per instructions."
 * Do not use generic notes like "Generated from guide content" or "Please review all fields."
 * Good notes explain what the model saw in the pulled content and how that shaped the draft.

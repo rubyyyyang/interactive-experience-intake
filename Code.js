@@ -1613,11 +1613,24 @@ function submitYouTubeToResponses_(payload) {
     var headerMap = {};
     headers.forEach(function(h, i) { if (h) headerMap[h] = i; });
 
-    // Validate required headers exist
-    var requiredHeaders = ['Number', 'Status', 'Video Title', 'YouTube URL', 'YouTube Video ID', 'Global ID', 'Origin Type'];
-    for (var i = 0; i < requiredHeaders.length; i++) {
-      if (headerMap[requiredHeaders[i]] == null) {
-        throw new Error('Missing required header: ' + requiredHeaders[i]);
+    // Validate all 52 expected YouTube_Responses headers exist
+    var expectedHeaders = [
+      'Number', 'Status', 'Video Title', 'YouTube URL', 'Content Type', 'Origin Type', 'Global ID',
+      'Publish states', 'Status Published Timestamp', 'Status Retired Timestamp',
+      'Creator Submission Email Sent?', 'Creator Retired Email Sent?', 'Creator Submitted Timestamp',
+      'Primary Product', 'Destination Channels', 'Marketing Program', 'TDP', 'Sales Tactic',
+      'Verticals', 'Event', 'Relevant Links / CTAs', 'Quarter', 'Creator Name', 'Creator Email',
+      'Creator Team', 'Demo Description', 'Duration', 'YouTube Video ID', 'YouTube Channel', 'Note',
+      'Source Platform', 'Video Format', 'Product', 'Language', 'YouTube Series',
+      'Access Classification', 'SEOWords', 'Description for SEO', 'Journey Stage', 'Primary Topic',
+      'Topic', 'Source Published Date', 'YouTube Channel ID', 'YouTube Playlist ID',
+      'Livestream Event', 'Livestream Speakers', 'Livestream Date', 'Live Status',
+      'Source Metadata Checked Timestamp', 'YouTube Captions Note', 'Translation Used?',
+      'Taxonomy Mapping Notes'
+    ];
+    for (var i = 0; i < expectedHeaders.length; i++) {
+      if (headerMap[expectedHeaders[i]] == null) {
+        throw new Error('Missing required header: ' + expectedHeaders[i]);
       }
     }
 
@@ -1676,21 +1689,28 @@ function submitYouTubeToResponses_(payload) {
       ? form.ctaLinks.join('\n')
       : form.ctaLink || '';
 
-    // Priority: API language > client metadata > empty
-    var languageFromApi = sourceMetadata.defaultLanguage || '';
-    var finalLanguage = languageFromApi || languageFinal;
+    // Determine publication eligibility
+    // Public, already-hosted content (not upcoming) can be Published
+    // Unlisted, upcoming, or live content remains non-discoverable (Received)
+    var isEligibleForPublication =
+      sourceMetadata.privacyStatus === 'public' &&
+      sourceMetadata.liveBroadcastContent !== 'upcoming' &&
+      sourceMetadata.liveBroadcastContent !== 'live';
+
+    var status = isEligibleForPublication ? 'Published' : 'Received';
+    var statusPublishedTimestamp = isEligibleForPublication ? submittedAt : '';
 
     // Map to YouTube_Responses schema using header-based approach
     var values = {
       'Number': number,
-      'Status': 'Received', // Creator submissions start as Received
+      'Status': status,
       'Video Title': stripFormulaPrefix_(form.demoTitle) || sourceMetadata.title,
       'YouTube URL': sourceUrl,
       'Content Type': stripFormulaPrefix_(contentTypeFinal),
-      'Origin Type': 'Creator Submission', // Match existing vocabulary
+      'Origin Type': 'Intake Form',
       'Global ID': globalId,
       'Publish states': '',
-      'Status Published Timestamp': '',
+      'Status Published Timestamp': statusPublishedTimestamp,
       'Status Retired Timestamp': '',
       'Creator Submission Email Sent?': '',
       'Creator Retired Email Sent?': '',
@@ -1710,12 +1730,12 @@ function submitYouTubeToResponses_(payload) {
       'Demo Description': stripFormulaPrefix_(form.descriptionWithoutGid || form.descriptionWithGid) || sourceMetadata.description.substring(0, 500),
       'Duration': sourceMetadata.duration,
       'YouTube Video ID': videoId,
-      'YouTube Channel': sourceMetadata.channelTitle,
+      'YouTube Channel': form.youtubeChannel || sourceMetadata.channelTitle,
       'Note': '',
       'Source Platform': 'YouTube',
       'Video Format': form.youtubeFormat || sourceMetadata.format || 'Video',
       'Product': stripFormulaPrefix_(otherProductsFinal),
-      'Language': finalLanguage,
+      'Language': languageFinal || sourceMetadata.defaultLanguage,
       'YouTube Series': form.youtubeSeries || sourceMetadata.seriesInferred || '',
       'Access Classification': sourceMetadata.privacyStatus || '',
       'SEOWords': stripFormulaPrefix_(form.seoKeywords) || '',
@@ -1746,9 +1766,15 @@ function submitYouTubeToResponses_(payload) {
     // Release lock before notification (notification failure should not block or duplicate)
     lock.releaseLock();
 
-    // Send notification (failure does not throw or affect success)
+    // Send notification using existing youtubeNotification action (failure does not throw or affect success)
     try {
-      notifyYouTubeCreatorSubmission_(number, form, sourceMetadata);
+      var submission = {
+        'Final Demo Title': stripFormulaPrefix_(form.demoTitle) || sourceMetadata.title,
+        'Creator Name(s)': stripFormulaPrefix_(form.creatorName) || '',
+        'Creator Team(s)': stripFormulaPrefix_(creatorTeamFinal),
+        'Destination Channels': Array.isArray(form.distributionChannels) ? form.distributionChannels.join(', ') : ''
+      };
+      notifyYouTubeViaWebhook_(submission, sourceUrl, { number: number });
     } catch (notifyError) {
       Logger.log('Notification failed but record saved: ' + notifyError.message);
     }
@@ -1776,18 +1802,42 @@ function submitYouTubeToResponses_(payload) {
 function validateYouTubeSubmission_(form, videoId) {
   var errors = [];
 
-  // Required fields
+  // Required creator fields
   if (!form.email || !form.email.trim()) errors.push('Email is required');
   if (!form.creatorName || !form.creatorName.trim()) errors.push('Creator Name is required');
   if (!form.creatorTeams || !form.creatorTeams.trim()) errors.push('Creator Team is required');
+
+  // Required content fields
   if (!form.demoTitle || !form.demoTitle.trim()) errors.push('Video Title is required');
+  if (!form.descriptionWithoutGid && !form.descriptionWithGid) errors.push('Description is required');
   if (!form.journeyStage || !form.journeyStage.trim()) errors.push('Journey Stage is required');
+  if (!form.primaryProduct || !form.primaryProduct.trim()) errors.push('Primary Product is required');
+
+  // Required YouTube fields
   if (!form.youtubeFormat || !form.youtubeFormat.trim()) errors.push('Video Format is required');
   if (!form.arcadeUrl || !form.arcadeUrl.trim()) errors.push('YouTube URL is required');
 
-  // Conditional: Taxonomy Mapping Notes required when "Other" selected
-  if (form.primaryTopic === 'Other' && (!form.taxonomyMappingNotes || !form.taxonomyMappingNotes.trim())) {
-    errors.push('Taxonomy Mapping Notes required when Primary Topic is Other');
+  // Destination channels
+  if (!Array.isArray(form.distributionChannels) || form.distributionChannels.length === 0) {
+    errors.push('At least one Destination Channel is required');
+  }
+
+  // Conditional: Taxonomy Mapping Notes required when taxonomy value is "Needs mapping"
+  if (form.tdp === 'Needs mapping' || form.salesTactic === 'Needs mapping' || form.marketingProgram === 'Needs mapping') {
+    if (!form.taxonomyMappingNotes || !form.taxonomyMappingNotes.trim()) {
+      errors.push('Taxonomy Mapping Notes required when TDP, Sales Tactic, or Marketing Program is "Needs mapping"');
+    }
+  }
+
+  // Conditional: Other explanations
+  if (form.creatorTeams === 'Other' && (!form.creatorTeamOther || !form.creatorTeamOther.trim())) {
+    errors.push('Please specify Creator Team when "Other" is selected');
+  }
+  if (form.primaryProduct === 'Other' && (!form.primaryProductOther || !form.primaryProductOther.trim())) {
+    errors.push('Please specify Primary Product when "Other" is selected');
+  }
+  if (form.event === 'Other' && (!form.eventOther || !form.eventOther.trim())) {
+    errors.push('Please specify Event when "Other" is selected');
   }
 
   // CTA links: 0-3 allowed for YouTube
@@ -1796,14 +1846,30 @@ function validateYouTubeSubmission_(form, videoId) {
     errors.push('Maximum 3 CTA links allowed');
   }
 
-  // Requirements confirmation
-  if (!form.requirementsConfirmed) {
-    errors.push('You must confirm the submission requirements');
-  }
-
   if (errors.length > 0) {
     throw new Error('Validation failed: ' + errors.join('; '));
   }
+}
+
+/**
+ * Normalize YouTube API language code to taxonomy value
+ */
+function normalizeYouTubeLanguageCode_(code) {
+  if (!code) return '';
+  var map = {
+    'en': 'English',
+    'es': 'Spanish',
+    'pt': 'Portuguese',
+    'de': 'German',
+    'fr': 'French',
+    'it': 'Italian',
+    'ja': 'Japanese',
+    'ko': 'Korean',
+    'zh': 'Chinese',
+    'zh-CN': 'Chinese',
+    'zh-TW': 'Chinese'
+  };
+  return map[code] || code;
 }
 
 /**
@@ -1844,6 +1910,10 @@ function fetchYouTubeSourceMetadata_(videoId) {
       }
     }
 
+    // Normalize API language code to taxonomy value
+    var apiLanguageCode = snippet.defaultLanguage || snippet.defaultAudioLanguage || '';
+    var normalizedLanguage = normalizeYouTubeLanguageCode_(apiLanguageCode);
+
     return {
       title: title,
       description: snippet.description || '',
@@ -1857,7 +1927,7 @@ function fetchYouTubeSourceMetadata_(videoId) {
       liveDate: liveDate,
       format: format,
       seriesInferred: seriesInferred,
-      defaultLanguage: snippet.defaultLanguage || snippet.defaultAudioLanguage || ''
+      defaultLanguage: normalizedLanguage
     };
   } catch (e) {
     throw new Error('Failed to fetch YouTube source metadata: ' + e.message);
@@ -1877,37 +1947,3 @@ function verifyYouTubeSourceEligibility_(metadata) {
   // Note: Upcoming livestreams are allowed for pre-registration
 }
 
-/**
- * Send notification for YouTube creator submission
- * Integrates with existing notifyYouTubeViaWebhook_ pattern
- */
-function notifyYouTubeCreatorSubmission_(number, form, sourceMetadata) {
-  var webhookUrl = PropertiesService.getScriptProperties().getProperty('WORKFLOW_WEBHOOK_URL');
-  var secret = PropertiesService.getScriptProperties().getProperty('AI_WORKFLOW_SECRET');
-
-  if (!webhookUrl || !secret) {
-    Logger.log('YouTube creator submission notification skipped: missing WORKFLOW_WEBHOOK_URL or AI_WORKFLOW_SECRET');
-    return;
-  }
-
-  Logger.log('Calling YouTube creator submission webhook...');
-  var resp = UrlFetchApp.fetch(webhookUrl, {
-    method: 'post',
-    contentType: 'application/json',
-    headers: {
-      Authorization: 'Bearer ' + ScriptApp.getOAuthToken()
-    },
-    payload: JSON.stringify({
-      action: 'youtubeCreatorSubmission',
-      secret: secret,
-      number: number,
-      title: form.demoTitle || sourceMetadata.title,
-      creator: form.creatorName || '',
-      creatorTeam: form.creatorTeams || '',
-      destination: Array.isArray(form.distributionChannels) ? form.distributionChannels.join(', ') : '',
-      youtubeUrl: form.arcadeUrl || ''
-    }),
-    muteHttpExceptions: true
-  });
-  Logger.log('YouTube creator submission webhook response: ' + resp.getContentText());
-}
