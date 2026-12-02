@@ -1116,7 +1116,7 @@ function normalizeCtaSuggestions_(draft) {
 function normalizeDraft(draft) {
   return {
     demo_title: draft.demo_title || '',
-    content_type_suggestion: '',
+    content_type_suggestion: draft.content_type_suggestion || '',
     journey_stage_suggestion: draft.journey_stage_suggestion || '',
     description_without_gid: draft.description_without_gid || draft.description_with_gid || '',
     description_for_seo: draft.description_for_seo || '',

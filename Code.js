@@ -1822,6 +1822,17 @@ function validateYouTubeSubmission_(form, videoId) {
   }
   if (!form.primaryProduct || !form.primaryProduct.trim()) errors.push('Primary Product is required');
 
+  // Required taxonomy fields with allowed values
+  if (!form.tdp || !form.tdp.trim()) {
+    errors.push('TDP is required');
+  }
+  if (!form.salesTactic || !form.salesTactic.trim()) {
+    errors.push('Sales Tactic is required');
+  }
+  if (!form.marketingProgram || !form.marketingProgram.trim()) {
+    errors.push('Marketing Program is required');
+  }
+
   // Required YouTube fields
   if (!form.youtubeFormat || !form.youtubeFormat.trim()) {
     errors.push('Video Format is required');

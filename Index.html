@@ -1954,7 +1954,11 @@ function populateFormFromDraft(draft) {
   document.getElementById('descriptionWithoutGid').value = combinedDescription;
   document.getElementById('descriptionForSeo').value = draft.description_for_seo || '';
 
-  setMultiSelectValues('language', draft.language_suggestions || []);
+  // For YouTube: preserve API language (already prefilled from extraction), only use AI if language not set
+  // For Arcade: use AI language suggestions
+  if (!window._isYouTube || !currentExtractedGuide || !currentExtractedGuide.youtubeDefaultLanguage) {
+    setMultiSelectValues('language', draft.language_suggestions || []);
+  }
 
   const ctaLinks = Array.isArray(draft.cta_link_suggestions) ? draft.cta_link_suggestions : [];
   document.getElementById('ctaLink1').value = ctaLinks[0] ? ctaLinks[0].label + ': ' + ctaLinks[0].url : '';

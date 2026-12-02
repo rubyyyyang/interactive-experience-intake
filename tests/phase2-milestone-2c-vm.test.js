@@ -9,6 +9,9 @@ const vm = require('vm');
 const fs = require('fs');
 const path = require('path');
 
+// Mock state flags
+let mockWebhookFail = false;
+
 // Mock Apps Script global services
 const mockSpreadsheet = {
   data: [],
@@ -81,6 +84,48 @@ const mockYouTubeAPI = {
       privacyStatus: 'public'
     },
     liveStreamingDetails: null
+  },
+  'private1234': {
+    snippet: {
+      title: 'Private Video',
+      description: 'Private test video',
+      channelTitle: 'Test Channel',
+      channelId: 'UCtest',
+      publishedAt: '2024-01-15T10:00:00Z',
+      defaultLanguage: 'en',
+      liveBroadcastContent: 'none'
+    },
+    contentDetails: {
+      duration: 'PT5M'
+    },
+    status: {
+      privacyStatus: 'private',
+      uploadStatus: 'processed',
+      embeddable: false
+    },
+    liveStreamingDetails: null
+  },
+  'upcoming123': {
+    snippet: {
+      title: 'Upcoming Video',
+      description: 'Upcoming test video',
+      channelTitle: 'Test Channel',
+      channelId: 'UCtest',
+      publishedAt: '2024-01-15T10:00:00Z',
+      defaultLanguage: 'en',
+      liveBroadcastContent: 'upcoming'
+    },
+    contentDetails: {
+      duration: 'PT5M'
+    },
+    status: {
+      privacyStatus: 'public',
+      uploadStatus: 'processed',
+      embeddable: true
+    },
+    liveStreamingDetails: {
+      scheduledStartTime: '2025-02-01T10:00:00Z'
+    }
   }
 };
 
@@ -115,9 +160,14 @@ const mockGlobals = {
     }
   },
   UrlFetchApp: {
-    fetch: (url, options) => ({
-      getContentText: () => JSON.stringify({ status: 'ok' })
-    })
+    fetch: (url, options) => {
+      if (mockWebhookFail) {
+        throw new Error('Mock webhook failure');
+      }
+      return {
+        getContentText: () => JSON.stringify({ status: 'ok' })
+      };
+    }
   },
   ScriptApp: {
     getOAuthToken: () => 'mock-oauth-token'
@@ -178,6 +228,9 @@ try {
         descriptionWithoutGid: 'Test description',
         journeyStage: 'Discover',
         primaryProduct: 'Red Hat Enterprise Linux',
+        tdp: 'Server/Cloud Operating System',
+        salesTactic: 'Server/Cloud Operating System - Seamlessly adopt a standardized operating environment',
+        marketingProgram: 'RHEL Campaign - Build & Deploy on RHEL',
         youtubeFormat: 'Video',
         arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         distributionChannels: ['The Interact Hub'],
@@ -261,6 +314,9 @@ try {
         descriptionWithoutGid: 'Test description',
         journeyStage: 'Discover',
         primaryProduct: 'Red Hat Enterprise Linux',
+        tdp: 'Server/Cloud Operating System',
+        salesTactic: 'Server/Cloud Operating System - Seamlessly adopt a standardized operating environment',
+        marketingProgram: 'RHEL Campaign - Build & Deploy on RHEL',
         youtubeFormat: 'Video',
         arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         distributionChannels: ['The Interact Hub'],
@@ -320,6 +376,9 @@ try {
         descriptionWithoutGid: 'Test description',
         journeyStage: 'Discover',
         primaryProduct: 'Red Hat Enterprise Linux',
+        tdp: 'Server/Cloud Operating System',
+        salesTactic: 'Server/Cloud Operating System - Seamlessly adopt a standardized operating environment',
+        marketingProgram: 'RHEL Campaign - Build & Deploy on RHEL',
         youtubeFormat: 'Video',
         arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         distributionChannels: ['Interact Hub']
@@ -400,6 +459,9 @@ try {
         descriptionWithoutGid: 'Test description',
         journeyStage: 'Discover',
         primaryProduct: 'Red Hat Enterprise Linux',
+        tdp: 'Server/Cloud Operating System',
+        salesTactic: 'Server/Cloud Operating System - Seamlessly adopt a standardized operating environment',
+        marketingProgram: 'RHEL Campaign - Build & Deploy on RHEL',
         youtubeFormat: 'Video',
         arcadeUrl: 'https://www.youtube.com/watch?v=abc12345678',
         distributionChannels: ['The Interact Hub'],
@@ -463,6 +525,9 @@ try {
         descriptionWithoutGid: 'Test description',
         journeyStage: 'Discover',
         primaryProduct: 'Red Hat Enterprise Linux',
+        tdp: 'Server/Cloud Operating System',
+        salesTactic: 'Server/Cloud Operating System - Seamlessly adopt a standardized operating environment',
+        marketingProgram: 'RHEL Campaign - Build & Deploy on RHEL',
         youtubeFormat: 'Video',
         arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         distributionChannels: ['Red Hat Developers'], // No Hub
@@ -529,6 +594,9 @@ try {
         descriptionWithoutGid: 'Test description',
         journeyStage: 'Discover',
         primaryProduct: 'Red Hat Enterprise Linux',
+        tdp: 'Server/Cloud Operating System',
+        salesTactic: 'Server/Cloud Operating System - Seamlessly adopt a standardized operating environment',
+        marketingProgram: 'RHEL Campaign - Build & Deploy on RHEL',
         youtubeFormat: 'Video',
         arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         distributionChannels: ['The Interact Hub'],
@@ -591,6 +659,9 @@ try {
         descriptionWithoutGid: 'Test description',
         journeyStage: 'Discover',
         primaryProduct: 'Red Hat Enterprise Linux',
+        tdp: 'Server/Cloud Operating System',
+        salesTactic: 'Server/Cloud Operating System - Seamlessly adopt a standardized operating environment',
+        marketingProgram: 'RHEL Campaign - Build & Deploy on RHEL',
         youtubeFormat: 'Video',
         arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         distributionChannels: ['The Interact Hub']
@@ -623,6 +694,217 @@ try {
 } catch (e) {
   console.error(`✗ Test 7 failed: ${e.message}`);
   mockSpreadsheet.headers = originalHeaders; // Restore
+  failed++;
+}
+
+// Test 8: Private video rejected
+console.log('\nTest 8: Private video rejected');
+try {
+  mockSpreadsheet.data = [];
+  mockLock.acquired = false;
+
+  const context = { ...mockGlobals };
+  const script = `
+    ${configSource}
+    ${extractFunction(codeSource, 'getTargetSpreadsheet')}
+    ${extractFunction(codeSource, 'stripFormulaPrefix')}
+    ${extractFunction(codeSource, 'extractYouTubeVideoId')}
+    ${extractFunction(codeSource, 'ytParseDuration')}
+    ${extractFunction(codeSource, 'ytFormatDuration')}
+    ${extractFunction(codeSource, 'ytGetQuarter')}
+    ${extractFunction(codeSource, 'detectYouTubeFormat')}
+    ${extractFunction(codeSource, 'normalizeYouTubeLanguageCode')}
+    ${extractFunction(codeSource, 'fetchYouTubeSourceMetadata')}
+    ${extractFunction(codeSource, 'verifyYouTubeSourceEligibility')}
+    ${extractFunction(codeSource, 'validateYouTubeSubmission')}
+    ${extractFunction(codeSource, 'submitYouTubeToResponses')}
+
+    submitYouTubeToResponses_({
+      form: {
+        email: 'test@redhat.com',
+        creatorName: 'Test Creator',
+        creatorTeams: 'Platform',
+        demoTitle: 'Private Video',
+        descriptionWithoutGid: 'Test description',
+        journeyStage: 'Discover',
+        primaryProduct: 'Red Hat Enterprise Linux',
+        tdp: 'Server/Cloud Operating System',
+        salesTactic: 'Server/Cloud Operating System - Seamlessly adopt a standardized operating environment',
+        marketingProgram: 'RHEL Campaign - Build & Deploy on RHEL',
+        youtubeFormat: 'Video',
+        arcadeUrl: 'https://www.youtube.com/watch?v=private1234',
+        distributionChannels: ['The Interact Hub'],
+        language: ['English'],
+        ctaLinks: []
+      },
+      extractedGuide: {
+        isYouTube: true,
+        sourceUrl: 'https://www.youtube.com/watch?v=private1234'
+      },
+      aiMeta: {}
+    });
+  `;
+
+  vm.createContext(context);
+  try {
+    vm.runInContext(script, context);
+    throw new Error('Expected private video error but submission succeeded');
+  } catch (e) {
+    if (!e.message.toLowerCase().includes('private') && !e.message.includes('not accessible')) {
+      throw new Error(`Expected private video error, got: ${e.message}`);
+    }
+  }
+
+  if (mockSpreadsheet.data.length !== 0) {
+    throw new Error(`Expected 0 rows (private video rejected), got ${mockSpreadsheet.data.length}`);
+  }
+
+  console.log('✓ Test 8 passed: Private video rejected with zero writes');
+  passed++;
+} catch (e) {
+  console.error(`✗ Test 8 failed: ${e.message}`);
+  failed++;
+}
+
+// Test 9: Upcoming video receives non-discoverable status
+console.log('\nTest 9: Upcoming video receives non-discoverable status');
+try {
+  mockSpreadsheet.data = [];
+  mockLock.acquired = false;
+
+  const context = { ...mockGlobals };
+  const script = `
+    ${configSource}
+    ${extractFunction(codeSource, 'getTargetSpreadsheet')}
+    ${extractFunction(codeSource, 'stripFormulaPrefix')}
+    ${extractFunction(codeSource, 'extractYouTubeVideoId')}
+    ${extractFunction(codeSource, 'ytParseDuration')}
+    ${extractFunction(codeSource, 'ytFormatDuration')}
+    ${extractFunction(codeSource, 'ytGetQuarter')}
+    ${extractFunction(codeSource, 'detectYouTubeFormat')}
+    ${extractFunction(codeSource, 'normalizeYouTubeLanguageCode')}
+    ${extractFunction(codeSource, 'fetchYouTubeSourceMetadata')}
+    ${extractFunction(codeSource, 'verifyYouTubeSourceEligibility')}
+    ${extractFunction(codeSource, 'validateYouTubeSubmission')}
+    ${extractFunction(codeSource, 'notifyYouTubeViaWebhook')}
+    ${extractFunction(codeSource, 'submitYouTubeToResponses')}
+
+    submitYouTubeToResponses_({
+      form: {
+        email: 'test@redhat.com',
+        creatorName: 'Test Creator',
+        creatorTeams: 'Platform',
+        demoTitle: 'Upcoming Video',
+        descriptionWithoutGid: 'Test description',
+        journeyStage: 'Discover',
+        primaryProduct: 'Red Hat Enterprise Linux',
+        tdp: 'Server/Cloud Operating System',
+        salesTactic: 'Server/Cloud Operating System - Seamlessly adopt a standardized operating environment',
+        marketingProgram: 'RHEL Campaign - Build & Deploy on RHEL',
+        youtubeFormat: 'Video',
+        arcadeUrl: 'https://www.youtube.com/watch?v=upcoming123',
+        distributionChannels: ['The Interact Hub'],
+        language: ['English'],
+        ctaLinks: []
+      },
+      extractedGuide: {
+        isYouTube: true,
+        sourceUrl: 'https://www.youtube.com/watch?v=upcoming123'
+      },
+      aiMeta: {}
+    });
+  `;
+
+  vm.createContext(context);
+  vm.runInContext(script, context);
+
+  if (mockSpreadsheet.data.length !== 1) {
+    throw new Error(`Expected 1 row, got ${mockSpreadsheet.data.length}`);
+  }
+
+  const row = mockSpreadsheet.data[0];
+  const getCell = (header) => row[mockSpreadsheet.headers.indexOf(header)];
+
+  if (getCell('Status') !== 'Received') {
+    throw new Error(`Expected Status: Received for upcoming video, got ${getCell('Status')}`);
+  }
+
+  console.log('✓ Test 9 passed: Upcoming video receives Status: Received');
+  passed++;
+} catch (e) {
+  console.error(`✗ Test 9 failed: ${e.message}`);
+  failed++;
+}
+
+// Test 10: Notification failure does not block submission
+console.log('\nTest 10: Notification failure does not block submission');
+try {
+  mockSpreadsheet.data = [];
+  mockLock.acquired = false;
+  mockWebhookFail = true; // Trigger webhook failure
+
+  const context = { ...mockGlobals };
+  const script = `
+    ${configSource}
+    ${extractFunction(codeSource, 'getTargetSpreadsheet')}
+    ${extractFunction(codeSource, 'stripFormulaPrefix')}
+    ${extractFunction(codeSource, 'extractYouTubeVideoId')}
+    ${extractFunction(codeSource, 'ytParseDuration')}
+    ${extractFunction(codeSource, 'ytFormatDuration')}
+    ${extractFunction(codeSource, 'ytGetQuarter')}
+    ${extractFunction(codeSource, 'detectYouTubeFormat')}
+    ${extractFunction(codeSource, 'normalizeYouTubeLanguageCode')}
+    ${extractFunction(codeSource, 'fetchYouTubeSourceMetadata')}
+    ${extractFunction(codeSource, 'verifyYouTubeSourceEligibility')}
+    ${extractFunction(codeSource, 'validateYouTubeSubmission')}
+    ${extractFunction(codeSource, 'notifyYouTubeViaWebhook')}
+    ${extractFunction(codeSource, 'submitYouTubeToResponses')}
+
+    const result = submitYouTubeToResponses_({
+      form: {
+        email: 'test@redhat.com',
+        creatorName: 'Test Creator',
+        creatorTeams: 'Platform',
+        demoTitle: 'Test Demo',
+        descriptionWithoutGid: 'Test description',
+        journeyStage: 'Discover',
+        primaryProduct: 'Red Hat Enterprise Linux',
+        tdp: 'Server/Cloud Operating System',
+        salesTactic: 'Server/Cloud Operating System - Seamlessly adopt a standardized operating environment',
+        marketingProgram: 'RHEL Campaign - Build & Deploy on RHEL',
+        youtubeFormat: 'Video',
+        arcadeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        distributionChannels: ['The Interact Hub'],
+        language: ['English'],
+        ctaLinks: []
+      },
+      extractedGuide: {
+        isYouTube: true,
+        sourceUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      aiMeta: {}
+    });
+
+    result; // Return result
+  `;
+
+  vm.createContext(context);
+  const result = vm.runInContext(script, context);
+
+  if (mockSpreadsheet.data.length !== 1) {
+    throw new Error(`Expected 1 row despite webhook failure, got ${mockSpreadsheet.data.length}`);
+  }
+
+  if (!result || !result.success) {
+    throw new Error('Expected successful result despite webhook failure');
+  }
+
+  mockWebhookFail = false; // Reset
+  console.log('✓ Test 10 passed: Notification failure does not block submission');
+  passed++;
+} catch (e) {
+  console.error(`✗ Test 10 failed: ${e.message}`);
+  mockWebhookFail = false; // Reset
   failed++;
 }
 
