@@ -1290,19 +1290,26 @@ function extractYouTubeMetadata_(url) {
     const privacyStatus = status && status.privacyStatus ? status.privacyStatus : '';
     const accessClassification = privacyStatus.charAt(0).toUpperCase() + privacyStatus.slice(1);
 
-    // Infer series from title (common patterns: "Title | Series" or "Series: Title" or "Series - Episode N")
+    // Infer series from title - only for reliable patterns
     let seriesInferred = '';
     const titleStr = snippet.title || '';
+    // Pattern: "Title | Series Name" (pipe separator strongly indicates series)
     if (titleStr.includes(' | ')) {
       const parts = titleStr.split(' | ');
-      if (parts.length >= 2) seriesInferred = parts[parts.length - 1].trim();
-    } else if (titleStr.match(/^([^:]+):\s/)) {
-      const match = titleStr.match(/^([^:]+):/);
-      seriesInferred = match[1].trim();
-    } else if (titleStr.match(/^([^-]+)\s-\s(?:Episode|Part|#\d)/i)) {
+      if (parts.length >= 2) {
+        const candidateSeries = parts[parts.length - 1].trim();
+        // Accept if longer than 3 chars (avoid single-word generic suffixes)
+        if (candidateSeries.length > 3) {
+          seriesInferred = candidateSeries;
+        }
+      }
+    }
+    // Pattern: "Series Name - Episode N" or "Series Name - Part N" (explicit episode indicator)
+    else if (titleStr.match(/^([^-]+)\s-\s(?:Episode|Part|#\d)/i)) {
       const match = titleStr.match(/^([^-]+)\s-/);
       seriesInferred = match[1].trim();
     }
+    // Do NOT infer from generic "Title: Subtitle" pattern - too ambiguous
 
     // Livestream scheduled/actual dates
     const scheduledStartTime = liveDetails && liveDetails.scheduledStartTime ? liveDetails.scheduledStartTime.substring(0, 10) : '';
@@ -1926,16 +1933,22 @@ function fetchYouTubeSourceMetadata_(videoId) {
     // Detect format
     var format = detectYouTubeFormat_(liveBroadcastContent, '', true);
 
-    // Infer series from title
+    // Series inference - same logic as extraction endpoint
     var title = snippet.title || '';
-    var seriesPatterns = ['EP', 'Episode', 'Part', 'Chapter', 'Season'];
     var seriesInferred = '';
-    for (var i = 0; i < seriesPatterns.length; i++) {
-      if (title.indexOf(seriesPatterns[i]) > -1) {
-        seriesInferred = 'Series (inferred from title)';
-        break;
+    if (title.indexOf(' | ') > -1) {
+      var parts = title.split(' | ');
+      if (parts.length >= 2) {
+        var candidateSeries = parts[parts.length - 1].trim();
+        if (candidateSeries.length > 3) {
+          seriesInferred = candidateSeries;
+        }
       }
+    } else if (title.match(/^([^-]+)\s-\s(?:Episode|Part|#\d)/i)) {
+      var match = title.match(/^([^-]+)\s-/);
+      if (match) seriesInferred = match[1].trim();
     }
+    // Leave blank if no reliable pattern
 
     // Normalize API language code to taxonomy value
     var apiLanguageCode = snippet.defaultLanguage || snippet.defaultAudioLanguage || '';

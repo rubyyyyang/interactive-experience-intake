@@ -591,7 +591,7 @@
       </div>
     </div>
 
-    <label>Estimated duration</label>
+    <label for="duration">Estimated duration</label>
     <input id="duration" placeholder="e.g., 3 minutes">
 
     <!-- YouTube-specific fields -->
@@ -1016,6 +1016,28 @@
       document.querySelectorAll('.yt-hide').forEach(function(el) {
         el.style.display = isYt ? 'none' : '';
       });
+
+      // Update Duration label and readonly state
+      const durationLabel = document.querySelector('label[for="duration"]') ||
+                           Array.from(document.querySelectorAll('label')).find(l =>
+                             l.textContent.toLowerCase().includes('duration'));
+      if (durationLabel) {
+        durationLabel.textContent = isYt ? 'Actual duration' : 'Estimated duration';
+      }
+
+      // Quarter: set readonly for YouTube (auto-derived from source), editable for Arcade
+      const quarterField = document.getElementById('quarter');
+      if (quarterField) {
+        quarterField.disabled = isYt;
+        if (isYt) {
+          quarterField.style.backgroundColor = '#f1f3f4';
+          quarterField.style.cursor = 'not-allowed';
+        } else {
+          quarterField.style.backgroundColor = '';
+          quarterField.style.cursor = '';
+        }
+      }
+
       // Do NOT clear Primary Topic or Related Topics - they are optional for YouTube
       // and may have AI-generated values
     }
@@ -1131,10 +1153,15 @@
   const text = textarea.value;
   const count = countWords(text);
 
-  if (hasTourHighlights && text.indexOf('\n\nThe tour highlights:\n') !== -1) {
-    const paragraphOnly = text.split('\n\nThe tour highlights:\n')[0];
+  const tourLabel = '\n\nThe tour highlights:\n';
+  const videoLabel = '\n\nThe video covers:\n';
+
+  if (hasTourHighlights && (text.indexOf(tourLabel) !== -1 || text.indexOf(videoLabel) !== -1)) {
+    const separator = text.indexOf(tourLabel) !== -1 ? tourLabel : videoLabel;
+    const paragraphOnly = text.split(separator)[0];
     const paragraphCount = countWords(paragraphOnly);
-    el.textContent = paragraphCount + ' words in description + tour highlights appended. Suggested: ' + minWords + '-' + maxWords + ' words for description.';
+    const labelText = separator === videoLabel ? 'video coverage' : 'tour highlights';
+    el.textContent = paragraphCount + ' words in description + ' + labelText + ' appended. Suggested: ' + minWords + '-' + maxWords + ' words for description.';
   } else {
     el.textContent = count + ' words. Suggested: ' + minWords + '-' + maxWords + ' words.';
   }
@@ -1414,6 +1441,77 @@ function setGuideSuccessStatus(id, guideUrl, warnings) {
 }
 
 let isExtracting = false;
+
+function resetAssetSpecificFields() {
+  // Reset source URL check - if URL changed, clear everything except creator identity
+  const previousUrl = currentExtractedGuide?.sourceUrl || '';
+  const newUrl = document.getElementById('arcadeUrl').value.trim();
+
+  if (previousUrl && previousUrl !== newUrl) {
+    // Clear AI draft state
+    currentDraft = null;
+    aiDraftGenerated = false;
+
+    // Clear form fields except creator identity (email, name, team)
+    document.getElementById('demoTitle').value = '';
+    document.getElementById('descriptionWithoutGid').value = '';
+    document.getElementById('descriptionForSeo').value = '';
+    document.getElementById('seoKeywords').value = '';
+    document.getElementById('duration').value = '';
+
+    // Clear taxonomy and content fields
+    setSelectValue('contentType', '');
+    setSelectValue('journeyStage', '');
+    setSelectValue('primaryProduct', '');
+    setMultiSelectValues('otherProducts', []);
+    setSelectValue('primaryTopic', '');
+    setMultiSelectValues('otherTopics', []);
+    setSelectValue('tdp', '');
+    setSelectValue('salesTactic', '');
+    setSelectValue('marketingProgram', '');
+    document.getElementById('taxonomyMappingNotes').value = '';
+
+    // Clear language - will be set from API or AI for new asset
+    setMultiSelectValues('language', []);
+
+    // Clear publishing selections
+    document.getElementById('distInteractHub').checked = false;
+    document.getElementById('distPublicSite').checked = false;
+    document.getElementById('distEventCampaigns').checked = false;
+    document.getElementById('distNone').checked = false;
+    document.getElementById('distEventDetail').value = '';
+
+    // Clear CTA links
+    document.getElementById('ctaLink1').value = '';
+    document.getElementById('ctaLink2').value = '';
+    document.getElementById('ctaLink3').value = '';
+
+    // Clear YouTube-specific fields
+    document.getElementById('youtubeChannel').value = '';
+    document.getElementById('youtubeFormat').value = 'Video';
+    document.getElementById('youtubeSeries').value = '';
+    document.getElementById('youtubeLanguageCaptions').value = '';
+    document.getElementById('youtubeLivestreamEvent').value = '';
+    document.getElementById('youtubeSpeakers').value = '';
+    document.getElementById('youtubeLiveDate').value = '';
+
+    // Clear hidden YouTube metadata
+    document.getElementById('youtubePublishedAt').value = '';
+    document.getElementById('youtubeAccessClassification').value = '';
+    document.getElementById('youtubeDuration').value = '';
+    document.getElementById('youtubePublishedQuarter').value = '';
+    document.getElementById('youtubeVideoId').value = '';
+    document.getElementById('youtubeChannelId').value = '';
+
+    // Clear confidence indicators
+    clearConfidenceMarks();
+    document.getElementById('aiConfidenceNotes').value = '';
+
+    // Hide AI draft feedback section
+    document.getElementById('aiDraftFeedbackSection').style.display = 'none';
+  }
+}
+
 async function extractGuide() {
   if (isExtracting) return;
   const arcadeUrl = document.getElementById('arcadeUrl').value.trim();
@@ -1422,6 +1520,9 @@ async function extractGuide() {
     setStatus('extractStatus', 'Please paste a demo or video URL to get started.', 'error');
     return;
   }
+
+  // Reset fields if switching to different asset
+  resetAssetSpecificFields();
 
   isExtracting = true;
   const extractBtn = document.getElementById('extractButton');
@@ -1948,7 +2049,8 @@ function populateFormFromDraft(draft) {
 
   let combinedDescription = draft.description_without_gid || draft.description_with_gid || '';
   if (Array.isArray(draft.tour_highlights) && draft.tour_highlights.length > 0) {
-    combinedDescription += '\n\nThe tour highlights:\n';
+    const highlightsLabel = window._isYouTube ? '\n\nThe video covers:\n' : '\n\nThe tour highlights:\n';
+    combinedDescription += highlightsLabel;
     combinedDescription += draft.tour_highlights.map(function(h) { return '- ' + h; }).join('\n');
   }
   document.getElementById('descriptionWithoutGid').value = combinedDescription;
