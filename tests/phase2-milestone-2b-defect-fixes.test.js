@@ -101,7 +101,9 @@ test('YouTube published quarter preserved during draft generation', () => {
   if (!indexHtml.includes('youtubePublishedQuarter')) {
     throw new Error('YouTube published quarter should be referenced');
   }
-  if (!indexHtml.includes("setSelectValue('quarter', currentExtractedGuide.youtubePublishedQuarter)")) {
+  // Allow optional chaining or direct access
+  if (!indexHtml.includes("setSelectValue('quarter', currentExtractedGuide") ||
+      !indexHtml.includes('youtubePublishedQuarter')) {
     throw new Error('YouTube published quarter should be set from extraction result');
   }
 });

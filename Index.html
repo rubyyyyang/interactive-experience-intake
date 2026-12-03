@@ -1343,7 +1343,8 @@
 
       if (!form.journeyStage) missing.push('Journey Stage');
 
-      if (!form.quarter) missing.push('Quarter');
+      // Quarter required for Arcade, optional for YouTube (auto-derived or blank)
+      if (!window._isYouTube && !form.quarter) missing.push('Quarter');
       if (form.quarter === 'Other' && !form.quarterOther) {
         missing.push('Other Quarter');
       }
@@ -1580,9 +1581,12 @@ async function extractGuide() {
         formatField.value = currentExtractedGuide.youtubeFormat;
       }
 
-      // Auto-populate duration from YouTube
+      // Auto-populate duration from YouTube - leave blank if unavailable
+      const durationField = document.getElementById('duration');
       if (currentExtractedGuide.youtubeDuration) {
-        document.getElementById('duration').value = currentExtractedGuide.youtubeDuration;
+        durationField.value = currentExtractedGuide.youtubeDuration;
+      } else {
+        durationField.value = '';
       }
 
       // Auto-populate series if inferred
@@ -1601,12 +1605,12 @@ async function extractGuide() {
         document.getElementById('youtubeLiveDate').value = currentExtractedGuide.youtubeLiveDate;
       }
 
-      // Auto-populate published quarter if available
+      // Auto-populate published quarter if available - leave blank if unavailable
+      const quarterField = document.getElementById('quarter');
       if (currentExtractedGuide.youtubePublishedQuarter) {
-        const quarterField = document.getElementById('quarter');
-        if (quarterField && !quarterField.value) {
-          quarterField.value = currentExtractedGuide.youtubePublishedQuarter;
-        }
+        quarterField.value = currentExtractedGuide.youtubePublishedQuarter;
+      } else {
+        quarterField.value = '';
       }
 
       // Populate source info summary
@@ -2056,9 +2060,12 @@ function populateFormFromDraft(draft) {
   document.getElementById('descriptionWithoutGid').value = combinedDescription;
   document.getElementById('descriptionForSeo').value = draft.description_for_seo || '';
 
-  // For YouTube: preserve API language (already prefilled from extraction), only use AI if language not set
-  // For Arcade: use AI language suggestions
-  if (!window._isYouTube || !currentExtractedGuide || !currentExtractedGuide.youtubeDefaultLanguage) {
+  // For YouTube: preserve API language if it was successfully mapped to an available option
+  // Fall back to AI suggestions if API language was unmappable or missing
+  // For Arcade: always use AI language suggestions
+  const currentLanguages = getMultiSelectValues('language');
+  const hasApiLanguage = window._isYouTube && currentLanguages.length > 0;
+  if (!hasApiLanguage) {
     setMultiSelectValues('language', draft.language_suggestions || []);
   }
 
@@ -2131,9 +2138,9 @@ try {
         }
         document.getElementById('contentTypeOther').value = '';
 
-        // Preserve extracted YouTube published quarter, use current quarter for Arcade
-        if (window._isYouTube && currentExtractedGuide && currentExtractedGuide.youtubePublishedQuarter) {
-          setSelectValue('quarter', currentExtractedGuide.youtubePublishedQuarter);
+        // Preserve extracted YouTube published quarter (leave blank if unavailable), use current quarter for Arcade
+        if (window._isYouTube) {
+          setSelectValue('quarter', currentExtractedGuide?.youtubePublishedQuarter || '');
         } else {
           setSelectValue('quarter', getCurrentQuarter());
         }
@@ -2157,10 +2164,12 @@ try {
 
         window._isYouTube = !!(currentExtractedGuide && currentExtractedGuide.isYouTube);
 
-        if (window._isYouTube && extractedGuide.youtubeDuration) {
-          document.getElementById('duration').value = extractedGuide.youtubeDuration;
+        if (window._isYouTube) {
+          // For YouTube: use API duration if available, leave blank otherwise
+          document.getElementById('duration').value = extractedGuide.youtubeDuration || '';
           document.getElementById('duration').readOnly = true;
         } else {
+          // For Arcade: estimate from step count
           document.getElementById('duration').readOnly = false;
           const stepCount = (currentExtractedGuide && currentExtractedGuide.steps && currentExtractedGuide.steps.length)
             || (currentExtractedGuide && currentExtractedGuide.stepTexts && currentExtractedGuide.stepTexts.length)
@@ -2349,6 +2358,19 @@ async function submitForReview() {
   if (isSubmitting) return;
 
   const form = collectFormData();
+
+  // Reject stale draft: source URL must match extracted asset
+  const currentUrl = document.getElementById('arcadeUrl').value.trim();
+  const extractedUrl = currentExtractedGuide?.sourceUrl || '';
+  if (currentUrl && extractedUrl && currentUrl !== extractedUrl) {
+    setStatus(
+      'submitStatus',
+      'The source URL has changed since extraction. Please extract the current URL before submitting.',
+      'error'
+    );
+    return;
+  }
+
   const validation = validateForm(form);
 
   if (validation.missing.length) {
