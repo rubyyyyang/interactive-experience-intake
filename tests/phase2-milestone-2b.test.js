@@ -223,7 +223,8 @@ test('Language not required for YouTube', () => {
 
 // AI Integration Tests
 test('AI prompt distinguishes YouTube from Interactive Demo', () => {
-  if (!gemini.includes('isYouTube ? \'YouTube video\' : \'interactive demo\'')) {
+  // Phase 3B adds Arcade AI Video as third case
+  if (!gemini.includes('isYouTube ? \'YouTube video\'') || !gemini.includes('\'interactive demo\'')) {
     throw new Error('AI prompt should use correct content type phrase');
   }
 });
