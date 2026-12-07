@@ -123,10 +123,18 @@ function extractYouTubeContent_(url) {
 
 function extractGuideContent(payload) {
   var inputUrl = ((typeof payload === 'object' ? payload.arcadeUrl || payload.url : payload) || '').trim();
+
+  // Route 1: YouTube (check first for existing contract)
   if (isYouTubeUrl_(inputUrl)) {
     return extractYouTubeContent_(inputUrl);
   }
 
+  // Route 2: Arcade AI Video (check before Interactive Demo)
+  if (isArcadeVideoUrl_(inputUrl)) {
+    return extractArcadeVideoMetadata_(inputUrl);
+  }
+
+  // Route 3: Interactive Demo (default)
   const arcadeUrl = typeof payload === 'string'
     ? payload
     : payload && (payload.arcadeUrl || payload.arcadeId || payload.url);

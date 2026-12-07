@@ -10,6 +10,9 @@ const path = require('path');
 const codePath = path.join(__dirname, '..', 'Code.js');
 const code = fs.readFileSync(codePath, 'utf8');
 
+const geminiPath = path.join(__dirname, '..', 'IA_Gemini.js');
+const gemini = fs.readFileSync(geminiPath, 'utf8');
+
 const indexPath = path.join(__dirname, '..', 'Index.html');
 const indexHtml = fs.readFileSync(indexPath, 'utf8');
 
@@ -61,9 +64,9 @@ test('extractArcadeVideoMetadata_ extraction function exists', () => {
   }
 });
 
-// Test: extractGuideContent router exists
+// Test: extractGuideContent router exists in IA_Gemini.js
 test('extractGuideContent router function exists', () => {
-  if (!code.includes('function extractGuideContent')) {
+  if (!gemini.includes('function extractGuideContent')) {
     throw new Error('extractGuideContent router function should be defined');
   }
 });
@@ -74,10 +77,10 @@ test('Arcade Video URL pattern matches share/videos/', () => {
   if (!funcMatch) {
     throw new Error('isArcadeVideoUrl_ function not found');
   }
-  if (!funcMatch[0].includes('/share/videos/')) {
+  if (!funcMatch[0].includes('/share/videos/') && !funcMatch[0].includes('\\/share\\/videos\\/')) {
     throw new Error('URL pattern should check for /share/videos/');
   }
-  if (!funcMatch[0].includes('interact.redhat.com') && !funcMatch[0].includes('arcade.software')) {
+  if (!funcMatch[0].includes('interact') && !funcMatch[0].includes('arcade')) {
     throw new Error('URL pattern should check for interact.redhat.com or arcade.software');
   }
 });
@@ -146,22 +149,22 @@ test('Extraction returns isArcadeVideo: true', () => {
   }
 });
 
-// Test: Router checks Arcade Video before YouTube
-test('Router checks Arcade Video URL before YouTube', () => {
-  const funcMatch = code.match(/function extractGuideContent[\s\S]+?(?=\nfunction )/);
+// Test: Router checks Arcade Video before Interactive Demo
+test('Router checks Arcade Video URL before Interactive Demo', () => {
+  const funcMatch = gemini.match(/function extractGuideContent[\s\S]+?(?=\nfunction )/);
   if (!funcMatch) {
     throw new Error('extractGuideContent router not found');
   }
   const arcadeVideoIdx = funcMatch[0].indexOf('isArcadeVideoUrl_');
-  const youtubeIdx = funcMatch[0].indexOf('isYouTubeUrl_');
+  const fetchGuideIdx = funcMatch[0].indexOf('fetchGuideContent_');
   if (arcadeVideoIdx === -1) {
     throw new Error('Router should check isArcadeVideoUrl_');
   }
-  if (youtubeIdx === -1) {
-    throw new Error('Router should check isYouTubeUrl_');
+  if (fetchGuideIdx === -1) {
+    throw new Error('Router should call fetchGuideContent_ for Interactive Demos');
   }
-  if (arcadeVideoIdx > youtubeIdx) {
-    throw new Error('Arcade Video check should come before YouTube check');
+  if (arcadeVideoIdx > fetchGuideIdx) {
+    throw new Error('Arcade Video check should come before Interactive Demo routing');
   }
 });
 

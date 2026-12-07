@@ -1115,11 +1115,9 @@
     }
 
     function toggleArcadeVideoFields(isArcadeVideo) {
-      // Hide Arcade-only requirement checkboxes for AI Videos
-      const arcadeOnlyElements = document.querySelectorAll('.yt-hide');
-      arcadeOnlyElements.forEach(function(el) {
-        el.style.display = isArcadeVideo ? 'none' : '';
-      });
+      // Arcade AI Videos keep all Interactive Demo requirements
+      // Duration becomes read-only when available, but all quality confirmations remain
+      // No hiding of fields - Arcade Videos have same requirements as Interactive Demos
     }
 
     function formatDuration_(seconds) {
@@ -1242,6 +1240,13 @@
         base.youtubeSeriesInferred = currentExtractedGuide.youtubeSeriesInferred;
         base.youtubeLiveDate = currentExtractedGuide.youtubeLiveDate;
         base.youtubeDefaultLanguage = currentExtractedGuide.youtubeDefaultLanguage;
+      }
+
+      // Preserve Arcade AI Video source metadata
+      if (currentExtractedGuide?.isArcadeVideo) {
+        base.isArcadeVideo = true;
+        base.arcadeVideoDuration = currentExtractedGuide.arcadeVideoDuration;
+        base.arcadeVideoMp4Url = currentExtractedGuide.arcadeVideoMp4Url;
       }
 
       return base;

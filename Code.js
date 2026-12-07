@@ -96,9 +96,9 @@ function getOptions() {
  */
 function isArcadeVideoUrl_(url) {
   if (!url) return false;
-  var urlStr = String(url).trim().toLowerCase();
-  return urlStr.indexOf('/share/videos/') > -1 &&
-         (urlStr.indexOf('interact.redhat.com') > -1 || urlStr.indexOf('arcade.software') > -1);
+  var urlStr = String(url).trim();
+  // Require HTTPS and exact hostname match
+  return /^https:\/\/(interact\.redhat\.com|arcade\.software)\/share\/videos\/[A-Za-z0-9_-]+/.test(urlStr);
 }
 
 /**
@@ -188,44 +188,6 @@ function extractArcadeVideoMetadata_(url) {
     return {
       success: false,
       error: 'Failed to extract Arcade Video metadata: ' + error.message
-    };
-  }
-}
-
-/**
- * Client-callable extraction router
- * Routes to appropriate extraction handler based on URL type
- */
-function extractGuideContent(payload) {
-  try {
-    var arcadeUrl = payload && payload.arcadeUrl;
-    if (!arcadeUrl) {
-      return { success: false, error: 'No URL provided' };
-    }
-
-    // Route 1: Arcade AI Video (check first, most specific)
-    if (isArcadeVideoUrl_(arcadeUrl)) {
-      return extractArcadeVideoMetadata_(arcadeUrl);
-    }
-
-    // Route 2: YouTube
-    if (isYouTubeUrl_(arcadeUrl)) {
-      return extractYouTubeMetadata_(arcadeUrl);
-    }
-
-    // Route 3: Interactive Demo (default)
-    // Existing interactive demo extraction logic would go here
-    // For now, return error since original extraction code is not visible
-    return {
-      success: false,
-      error: 'Interactive Demo extraction not yet integrated with new router'
-    };
-
-  } catch (error) {
-    Logger.log('extractGuideContent error: ' + error.message);
-    return {
-      success: false,
-      error: 'Extraction failed: ' + error.message
     };
   }
 }
