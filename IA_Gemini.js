@@ -1251,6 +1251,15 @@ function generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalCont
     const fileSize = mp4Blob.getBytes().length;
     const downloadDuration = Date.now() - downloadStart;
 
+    // Validate file size (Gemini supports up to 2GB, but Apps Script has limits)
+    const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB limit for Apps Script safety
+    if (fileSize > MAX_FILE_SIZE) {
+      throw new Error('Video file too large: ' + (fileSize / 1024 / 1024).toFixed(2) + ' MB (max 100 MB)');
+    }
+    if (fileSize === 0) {
+      throw new Error('Video file is empty (0 bytes)');
+    }
+
     Logger.log('[Arcade Video] Downloaded ' + (fileSize / 1024 / 1024).toFixed(2) + ' MB in ' + (downloadDuration / 1000).toFixed(2) + 's');
 
     // Upload to Gemini File API
@@ -1345,7 +1354,10 @@ function generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalCont
     // Clean up uploaded file
     if (uploadedFileName) {
       Logger.log('[Arcade Video] Cleaning up uploaded file...');
-      deleteGeminiFile_(uploadedFileName);
+      const cleanupSuccess = deleteGeminiFile_(uploadedFileName);
+      if (!cleanupSuccess) {
+        Logger.log('[Arcade Video] Warning: Cleanup may have failed - check Gemini File API quota');
+      }
     }
   }
 }

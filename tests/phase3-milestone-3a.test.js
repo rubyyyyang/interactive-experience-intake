@@ -215,7 +215,7 @@ test('resetAssetSpecificFields clears asset type on URL change', () => {
 
 // Test: Duration field set to read-only for Arcade Videos
 test('Duration field set to read-only for Arcade Videos', () => {
-  const arcadeVideoSection = indexHtml.match(/window\._isArcadeVideo[\s\S]{0,800}duration/);
+  const arcadeVideoSection = indexHtml.match(/else if \(window\._isArcadeVideo\)[\s\S]{0,800}duration/);
   if (!arcadeVideoSection) {
     throw new Error('Arcade Video section should handle duration field');
   }

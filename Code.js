@@ -114,7 +114,7 @@ function extractArcadeVideoMetadata_(url) {
     }
     var videoId = videoIdMatch[1];
 
-    // Fetch page HTML
+    // Fetch page HTML with redirect validation
     var response = UrlFetchApp.fetch(url, {
       muteHttpExceptions: true,
       followRedirects: true
@@ -122,6 +122,12 @@ function extractArcadeVideoMetadata_(url) {
 
     if (response.getResponseCode() !== 200) {
       throw new Error('Failed to fetch video page: HTTP ' + response.getResponseCode());
+    }
+
+    // Validate redirect destination if redirected
+    var finalUrl = response.getHeaders()['Location'] || response.getHeaders()['location'] || url;
+    if (finalUrl !== url && !isArcadeVideoUrl_(finalUrl)) {
+      throw new Error('URL redirected to untrusted destination: ' + finalUrl);
     }
 
     var html = response.getContentText();
@@ -143,19 +149,30 @@ function extractArcadeVideoMetadata_(url) {
     var serializedVideo = pageProps.serializedVideo;
     var serializedLatestExport = pageProps.serializedLatestExport;
 
-    // Validate trusted hosts for MP4 URL
+    // Validate trusted hosts for MP4 URL with exact hostname matching
     var mp4Url = serializedLatestExport && serializedLatestExport.outputUrl;
     if (mp4Url) {
-      var mp4Host = mp4Url.match(/^https?:\/\/([^\/]+)/);
-      var trustedHosts = ['cdn.arcade.software', 'storage.googleapis.com'];
-      var isTrusted = mp4Host && trustedHosts.some(function(host) {
-        return mp4Host[1].indexOf(host) > -1;
-      });
-      if (!isTrusted) {
-        Logger.log('Warning: MP4 URL from untrusted host: ' + (mp4Host ? mp4Host[1] : 'unknown'));
-        mp4Url = null; // Reject untrusted URLs
+      // Extract hostname and validate it's HTTPS
+      var mp4HostMatch = mp4Url.match(/^https:\/\/([^\/]+)/);
+      if (!mp4HostMatch) {
+        Logger.log('Warning: MP4 URL is not HTTPS or invalid format: ' + mp4Url);
+        mp4Url = null;
+      } else {
+        var mp4Hostname = mp4HostMatch[1];
+        var trustedHosts = ['cdn.arcade.software', 'storage.googleapis.com'];
+        var isTrusted = trustedHosts.some(function(host) {
+          return mp4Hostname === host || mp4Hostname.endsWith('.' + host);
+        });
+        if (!isTrusted) {
+          Logger.log('Warning: MP4 URL from untrusted host: ' + mp4Hostname);
+          mp4Url = null; // Reject untrusted URLs
+        }
       }
     }
+
+    // Extract thumbnail and creation date if available
+    var thumbnailUrl = serializedVideo.thumbnail || '';
+    var createdAt = serializedVideo.createdAt || serializedVideo.created_at || '';
 
     return {
       success: true,
@@ -163,6 +180,8 @@ function extractArcadeVideoMetadata_(url) {
       title: serializedVideo.name || '',
       duration: serializedVideo.duration || 0,
       mp4Url: mp4Url || '',
+      thumbnailUrl: thumbnailUrl,
+      createdAt: createdAt,
       isArcadeVideo: true,
       sourceUrl: url,
       extractedGuide: {
@@ -180,7 +199,9 @@ function extractArcadeVideoMetadata_(url) {
         warnings: mp4Url ? [] : ['MP4 export not available - video analysis will be skipped'],
         isArcadeVideo: true,
         arcadeVideoDuration: serializedVideo.duration || 0,
-        arcadeVideoMp4Url: mp4Url || ''
+        arcadeVideoMp4Url: mp4Url || '',
+        arcadeVideoThumbnailUrl: thumbnailUrl,
+        arcadeVideoCreatedAt: createdAt
       }
     };
   } catch (error) {
@@ -2205,127 +2226,6 @@ function waitForVideoProcessing_(fileName) {
 }
 
 /**
- * Analyze video content using Gemini
- */
-function analyzeVideoWithGemini_(fileUri, videoMetadata, additionalContext) {
-  const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
-  const modelId = 'gemini-2.0-flash'; // Use current Intake model
-
-  const contextPrompt = additionalContext
-    ? '\n\nAdditional context provided by creator:\n' + additionalContext
-    : '';
-
-  const prompt = `You are analyzing a video for the Red Hat Interactive Experience Intake system.
-
-Video metadata:
-- Title: ${videoMetadata.title}
-- Duration: ${videoMetadata.duration} seconds${contextPrompt}
-
-Analyze this video and extract the following information:
-
-1. **Summary**: A concise 1-2 sentence description of what this video demonstrates or explains.
-
-2. **Products & Technologies**: List ALL Red Hat products, technologies, tools, or platforms that are SHOWN or MENTIONED. Be specific with product names.
-
-3. **Key Points**: The main messages, features, or capabilities highlighted in the narration or visual content.
-
-4. **Visual Content**: Describe what is shown visually - UI screens, dashboards, workflows, commands, processes, or demonstrations.
-
-5. **Use Case**: What problem does this solve? What scenario or workflow does it address?
-
-6. **Target Audience**: Who would benefit from this video? (e.g., developers, architects, IT ops, decision makers)
-
-7. **Journey Stage**: Based on the content and depth, is this:
-   - Awareness (introduction, overview, "what is")
-   - Consideration (comparison, features, capabilities)
-   - Decision (detailed how-to, implementation, proof points)
-   - Adoption (advanced usage, best practices)
-
-8. **Content Type Inference**: Based on the video content, what best describes this:
-   - Demo (hands-on walkthrough of product features)
-   - Tutorial (step-by-step instructions)
-   - Overview (high-level introduction)
-   - Use Case (specific problem-solution scenario)
-   - Other (describe)
-
-Return ONLY valid JSON with these fields:
-{
-  "summary": "1-2 sentence summary",
-  "products_shown": ["Product 1", "Product 2"],
-  "key_points": ["Point 1", "Point 2", "Point 3"],
-  "visual_content": ["Visual element 1", "Visual element 2"],
-  "use_case": "Description of problem/solution",
-  "target_audience": "Who this is for",
-  "journey_stage": "Awareness | Consideration | Decision | Adoption",
-  "content_type_inference": "Demo | Tutorial | Overview | Use Case | Other",
-  "uncertainties": ["What could not be verified"]
-}
-
-Be specific and grounded in what you see and hear. Do not invent features not shown.`;
-
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + modelId + ':generateContent?key=' + apiKey;
-
-  const requestPayload = {
-    contents: [
-      {
-        role: 'user',
-        parts: [
-          {
-            text: prompt
-          },
-          {
-            fileData: {
-              mimeType: 'video/mp4',
-              fileUri: fileUri
-            }
-          }
-        ]
-      }
-    ],
-    generationConfig: {
-      temperature: 0.1,
-      maxOutputTokens: 8192,
-      responseMimeType: 'application/json'
-    }
-  };
-
-  const response = UrlFetchApp.fetch(url, {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify(requestPayload),
-    muteHttpExceptions: true
-  });
-
-  if (response.getResponseCode() !== 200) {
-    throw new Error('Gemini API error: HTTP ' + response.getResponseCode() + ' - ' + response.getContentText());
-  }
-
-  const result = JSON.parse(response.getContentText());
-
-  if (result.promptFeedback && result.promptFeedback.blockReason) {
-    throw new Error('Gemini blocked prompt: ' + result.promptFeedback.blockReason);
-  }
-
-  const content = result.candidates && result.candidates[0] &&
-    result.candidates[0].content && result.candidates[0].content.parts &&
-    result.candidates[0].content.parts[0] && result.candidates[0].content.parts[0].text;
-
-  if (!content) {
-    throw new Error('Gemini returned empty content');
-  }
-
-  // Parse JSON response
-  try {
-    const analysis = JSON.parse(content);
-    // Add model info
-    analysis.model_used = modelId;
-    return analysis;
-  } catch (e) {
-    throw new Error('Failed to parse Gemini JSON: ' + e.message);
-  }
-}
-
-/**
  * Delete uploaded file from Gemini File API
  */
 function deleteGeminiFile_(fileName) {
@@ -2338,10 +2238,15 @@ function deleteGeminiFile_(fileName) {
       muteHttpExceptions: true
     });
 
-    if (response.getResponseCode() !== 200 && response.getResponseCode() !== 204) {
+    if (response.getResponseCode() === 200 || response.getResponseCode() === 204) {
+      Logger.log('[Arcade Video] Cleanup successful: file deleted');
+      return true;
+    } else {
       Logger.log('Warning: Gemini file deletion returned HTTP ' + response.getResponseCode());
+      return false;
     }
   } catch (e) {
     Logger.log('Warning: Gemini file deletion failed: ' + e.message);
+    return false;
   }
 }

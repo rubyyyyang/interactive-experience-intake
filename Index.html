@@ -508,9 +508,56 @@
   
     <label>Extracted Title</label>
     <input id="guideTitle">
-    
-    <label>Extracted Step Text</label>
-    <textarea id="stepTexts"></textarea>
+
+    <!-- Arcade AI Video Source Info -->
+    <div id="arcadeVideoSourceInfo" style="display:none; margin-top:16px; padding:14px; background:#f8f9fa; border:1px solid #dadce0; border-radius:8px;">
+      <div style="font-size:0.82rem; font-weight:600; color:#3c4043; margin-bottom:10px;">Video Source Information</div>
+
+      <div id="videoThumbnailContainer" style="margin-bottom:12px; display:none;">
+        <img id="videoThumbnail" style="max-width:200px; border-radius:4px; border:1px solid #dadce0;" alt="Video thumbnail">
+      </div>
+
+      <div style="margin-bottom:8px;">
+        <a id="videoSourceLink" href="#" target="_blank" style="color:#1a73e8; text-decoration:none; font-size:0.85rem;">View original video →</a>
+      </div>
+
+      <div style="font-size:0.82rem; color:#5f6368; margin-bottom:8px;">
+        <strong>Asset Type:</strong> Arcade AI Video
+      </div>
+
+      <div style="font-size:0.82rem; color:#5f6368; margin-bottom:8px;">
+        <strong>Duration:</strong> <span id="videoSourceDuration"></span>
+      </div>
+
+      <div id="videoCreatedContainer" style="font-size:0.82rem; color:#5f6368; margin-bottom:12px; display:none;">
+        <strong>Created:</strong> <span id="videoSourceCreated"></span>
+      </div>
+
+      <div id="videoAvailabilityStatus" style="margin-bottom:12px;">
+        <div id="mp4Available" style="display:none; font-size:0.82rem; color:#137333;">
+          ✓ Video available for AI analysis
+        </div>
+        <div id="mp4Unavailable" style="display:none; font-size:0.82rem; color:#c5221f;">
+          ✗ MP4 export not available - cannot analyze video
+        </div>
+      </div>
+
+      <label for="additionalContext" style="font-size:0.85rem; color:#3c4043; font-weight:500; margin-bottom:6px; display:block;">Additional Context (Optional)</label>
+      <textarea id="additionalContext" placeholder="Any additional context to help AI understand this video..." style="width:100%; min-height:60px; padding:8px; font-size:0.85rem; border:1px solid #dadce0; border-radius:4px; font-family:inherit; resize:vertical;"></textarea>
+      <div style="font-size:0.75rem; color:#5f6368; margin-top:4px;">
+        This optional information will be included in the AI analysis prompt.
+      </div>
+
+      <div style="margin-top:12px; padding:10px; background:#f8f9fa; border:1px solid #dadce0; border-radius:4px; font-size:0.82rem; color:#3c4043;">
+        <strong>What happens when you Generate Draft:</strong><br>
+        The AI will analyze the actual video content - visuals, narration, UI screens shown, and demonstrated workflows - to generate metadata suggestions.
+      </div>
+    </div>
+
+    <div id="stepTextContainer">
+      <label>Extracted Step Text</label>
+      <textarea id="stepTexts"></textarea>
+    </div>
     
     <textarea id="bodyText" style="display:none;"></textarea>
 
@@ -1479,6 +1526,18 @@ function resetAssetSpecificFields() {
     document.getElementById('assetType').value = 'Interactive Demo';
     document.getElementById('aiVideoSubtype').value = 'NA';
 
+    // Clear Arcade Video specific UI
+    if (document.getElementById('additionalContext')) {
+      document.getElementById('additionalContext').value = '';
+    }
+    if (document.getElementById('arcadeVideoSourceInfo')) {
+      document.getElementById('arcadeVideoSourceInfo').style.display = 'none';
+    }
+    if (document.getElementById('stepTextContainer')) {
+      document.getElementById('stepTextContainer').style.display = 'block';
+    }
+    window._isArcadeVideo = false;
+
     // Clear form fields except creator identity (email, name, team)
     document.getElementById('demoTitle').value = '';
     document.getElementById('descriptionWithoutGid').value = '';
@@ -1710,6 +1769,10 @@ async function extractGuide() {
 
       // Show YouTube fields, hide Arcade-only fields
       toggleYouTubeFields(true);
+
+      // Hide video info, show step text
+      document.getElementById('arcadeVideoSourceInfo').style.display = 'none';
+      document.getElementById('stepTextContainer').style.display = 'block';
     }
     // Arcade AI Video
     else if (window._isArcadeVideo) {
@@ -1735,6 +1798,34 @@ async function extractGuide() {
         document.getElementById('distInteractHub').checked = true;
       }
 
+      // Show Arcade Video source info
+      document.getElementById('arcadeVideoSourceInfo').style.display = 'block';
+      document.getElementById('stepTextContainer').style.display = 'none';
+
+      // Populate video source info
+      if (currentExtractedGuide.arcadeVideoThumbnailUrl) {
+        document.getElementById('videoThumbnail').src = currentExtractedGuide.arcadeVideoThumbnailUrl;
+        document.getElementById('videoThumbnailContainer').style.display = 'block';
+      }
+      document.getElementById('videoSourceLink').href = currentExtractedGuide.guideUrl || currentExtractedGuide.sourceUrl;
+      document.getElementById('videoSourceDuration').textContent = currentExtractedGuide.arcadeVideoDuration
+        ? formatDuration_(currentExtractedGuide.arcadeVideoDuration)
+        : 'Unknown';
+
+      if (currentExtractedGuide.arcadeVideoCreatedAt) {
+        document.getElementById('videoSourceCreated').textContent = currentExtractedGuide.arcadeVideoCreatedAt;
+        document.getElementById('videoCreatedContainer').style.display = 'block';
+      }
+
+      // Show MP4 availability status
+      if (currentExtractedGuide.arcadeVideoMp4Url) {
+        document.getElementById('mp4Available').style.display = 'block';
+        document.getElementById('mp4Unavailable').style.display = 'none';
+      } else {
+        document.getElementById('mp4Available').style.display = 'none';
+        document.getElementById('mp4Unavailable').style.display = 'block';
+      }
+
       // Hide Arcade-specific requirements (synthetic voice, translation, mobile)
       toggleArcadeVideoFields(true);
     }
@@ -1744,6 +1835,10 @@ async function extractGuide() {
       toggleArcadeVideoFields(false);
       document.getElementById('assetType').value = 'Interactive Demo';
       document.getElementById('aiVideoSubtype').value = 'NA';
+
+      // Show step text, hide video info
+      document.getElementById('arcadeVideoSourceInfo').style.display = 'none';
+      document.getElementById('stepTextContainer').style.display = 'block';
     }
 
     document.getElementById('extractedCard').style.display = 'block';
@@ -2175,13 +2270,22 @@ function populateFormFromDraft(draft) {
       if (isGenerating) return;
       const extractedGuide = getEditedExtractedGuide();
 
+      // Collect additional context for Arcade AI Video
+      const additionalContext = window._isArcadeVideo
+        ? (document.getElementById('additionalContext')?.value || '').trim()
+        : '';
+
       isGenerating = true;
       const genBtn = document.getElementById('generateButton');
       if (genBtn) { genBtn.disabled = true; genBtn.textContent = 'Generating...'; }
       setStatus('generateStatus', 'Generating draft...', 'This may take a few seconds.');
 
 try {
-  const data = await apiPost('/api/generate', { extractedGuide });
+  const payload = { extractedGuide };
+  if (additionalContext) {
+    payload.additionalContext = additionalContext;
+  }
+  const data = await apiPost('/api/generate', payload);
 
   currentAiMeta = {
     modelUsed: data.modelUsed || '',
@@ -2224,13 +2328,23 @@ try {
         document.getElementById('aiDraftFeedbackSection').style.display = 'block';
 
         window._isYouTube = !!(currentExtractedGuide && currentExtractedGuide.isYouTube);
+        window._isArcadeVideo = !!(currentExtractedGuide && currentExtractedGuide.isArcadeVideo);
 
         if (window._isYouTube) {
           // For YouTube: use API duration if available, leave blank otherwise
           document.getElementById('duration').value = extractedGuide.youtubeDuration || '';
           document.getElementById('duration').readOnly = true;
+        } else if (window._isArcadeVideo) {
+          // For Arcade AI Video: preserve actual duration from extraction
+          if (currentExtractedGuide.arcadeVideoDuration) {
+            document.getElementById('duration').value = formatDuration_(currentExtractedGuide.arcadeVideoDuration);
+            document.getElementById('duration').readOnly = true;
+          } else {
+            document.getElementById('duration').value = '';
+            document.getElementById('duration').readOnly = false;
+          }
         } else {
-          // For Arcade: estimate from step count
+          // For Interactive Demo: estimate from step count
           document.getElementById('duration').readOnly = false;
           const stepCount = (currentExtractedGuide && currentExtractedGuide.steps && currentExtractedGuide.steps.length)
             || (currentExtractedGuide && currentExtractedGuide.stepTexts && currentExtractedGuide.stepTexts.length)
@@ -2257,7 +2371,27 @@ try {
           'success'
         );
       } catch (err) {
-        setStatus('generateStatus', err.message, 'error');
+        let errorMessage = err.message || 'Draft generation failed';
+        let stage = 'Unknown';
+
+        // Identify failure stage for Arcade AI Video
+        if (window._isArcadeVideo) {
+          if (errorMessage.includes('MP4 download failed') || errorMessage.includes('download')) {
+            stage = 'Video download';
+          } else if (errorMessage.includes('upload') || errorMessage.includes('Gemini File API')) {
+            stage = 'Gemini upload';
+          } else if (errorMessage.includes('processing') || errorMessage.includes('timeout')) {
+            stage = 'Video processing';
+          } else if (errorMessage.includes('analysis') || errorMessage.includes('Gemini API')) {
+            stage = 'Video analysis';
+          }
+
+          if (stage !== 'Unknown') {
+            errorMessage = `Draft generation failed at: ${stage}\n\n${errorMessage}\n\nYou can complete the metadata form manually.`;
+          }
+        }
+
+        setStatus('generateStatus', errorMessage, 'error');
       } finally {
         isGenerating = false;
         const genBtn = document.getElementById('generateButton');
