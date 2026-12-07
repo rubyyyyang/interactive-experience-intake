@@ -89,6 +89,147 @@ function getOptions() {
  * Extract YouTube video metadata from URL
  * Client-callable endpoint for Milestone 2B UI integration
  */
+/**
+ * Detect Arcade AI Video URL
+ * Pattern: https://interact.redhat.com/share/videos/{id}
+ * Pattern: https://arcade.software/share/videos/{id}
+ */
+function isArcadeVideoUrl_(url) {
+  if (!url) return false;
+  var urlStr = String(url).trim().toLowerCase();
+  return urlStr.indexOf('/share/videos/') > -1 &&
+         (urlStr.indexOf('interact.redhat.com') > -1 || urlStr.indexOf('arcade.software') > -1);
+}
+
+/**
+ * Extract Arcade AI Video metadata from share page
+ * Returns: { success, videoId, title, duration, mp4Url, isArcadeVideo }
+ */
+function extractArcadeVideoMetadata_(url) {
+  try {
+    // Extract video ID from URL
+    var videoIdMatch = url.match(/\/share\/videos\/([A-Za-z0-9_-]+)/);
+    if (!videoIdMatch) {
+      throw new Error('Could not extract video ID from URL');
+    }
+    var videoId = videoIdMatch[1];
+
+    // Fetch page HTML
+    var response = UrlFetchApp.fetch(url, {
+      muteHttpExceptions: true,
+      followRedirects: true
+    });
+
+    if (response.getResponseCode() !== 200) {
+      throw new Error('Failed to fetch video page: HTTP ' + response.getResponseCode());
+    }
+
+    var html = response.getContentText();
+
+    // Extract __NEXT_DATA__ JSON from page
+    var nextDataMatch = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!nextDataMatch) {
+      throw new Error('Video metadata not found in page (missing __NEXT_DATA__)');
+    }
+
+    var nextData = JSON.parse(nextDataMatch[1]);
+
+    // Navigate to serializedVideo
+    var pageProps = nextData && nextData.props && nextData.props.pageProps;
+    if (!pageProps || !pageProps.serializedVideo) {
+      throw new Error('Video metadata structure not found (missing serializedVideo)');
+    }
+
+    var serializedVideo = pageProps.serializedVideo;
+    var serializedLatestExport = pageProps.serializedLatestExport;
+
+    // Validate trusted hosts for MP4 URL
+    var mp4Url = serializedLatestExport && serializedLatestExport.outputUrl;
+    if (mp4Url) {
+      var mp4Host = mp4Url.match(/^https?:\/\/([^\/]+)/);
+      var trustedHosts = ['cdn.arcade.software', 'storage.googleapis.com'];
+      var isTrusted = mp4Host && trustedHosts.some(function(host) {
+        return mp4Host[1].indexOf(host) > -1;
+      });
+      if (!isTrusted) {
+        Logger.log('Warning: MP4 URL from untrusted host: ' + (mp4Host ? mp4Host[1] : 'unknown'));
+        mp4Url = null; // Reject untrusted URLs
+      }
+    }
+
+    return {
+      success: true,
+      videoId: videoId,
+      title: serializedVideo.name || '',
+      duration: serializedVideo.duration || 0,
+      mp4Url: mp4Url || '',
+      isArcadeVideo: true,
+      sourceUrl: url,
+      extractedGuide: {
+        arcadeId: videoId,
+        sourceUrl: url,
+        shareUrl: url,
+        guideUrl: url,
+        title: serializedVideo.name || '',
+        stepTexts: [],
+        imageTexts: [],
+        imageUrls: [],
+        steps: [],
+        links: [],
+        bodyText: '',
+        warnings: mp4Url ? [] : ['MP4 export not available - video analysis will be skipped'],
+        isArcadeVideo: true,
+        arcadeVideoDuration: serializedVideo.duration || 0,
+        arcadeVideoMp4Url: mp4Url || ''
+      }
+    };
+  } catch (error) {
+    Logger.log('extractArcadeVideoMetadata_ error: ' + error.message);
+    return {
+      success: false,
+      error: 'Failed to extract Arcade Video metadata: ' + error.message
+    };
+  }
+}
+
+/**
+ * Client-callable extraction router
+ * Routes to appropriate extraction handler based on URL type
+ */
+function extractGuideContent(payload) {
+  try {
+    var arcadeUrl = payload && payload.arcadeUrl;
+    if (!arcadeUrl) {
+      return { success: false, error: 'No URL provided' };
+    }
+
+    // Route 1: Arcade AI Video (check first, most specific)
+    if (isArcadeVideoUrl_(arcadeUrl)) {
+      return extractArcadeVideoMetadata_(arcadeUrl);
+    }
+
+    // Route 2: YouTube
+    if (isYouTubeUrl_(arcadeUrl)) {
+      return extractYouTubeMetadata_(arcadeUrl);
+    }
+
+    // Route 3: Interactive Demo (default)
+    // Existing interactive demo extraction logic would go here
+    // For now, return error since original extraction code is not visible
+    return {
+      success: false,
+      error: 'Interactive Demo extraction not yet integrated with new router'
+    };
+
+  } catch (error) {
+    Logger.log('extractGuideContent error: ' + error.message);
+    return {
+      success: false,
+      error: 'Extraction failed: ' + error.message
+    };
+  }
+}
+
 function extractYouTubeContent(url) {
   try {
     if (!url) {

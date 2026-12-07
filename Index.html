@@ -1114,6 +1114,23 @@
       });
     }
 
+    function toggleArcadeVideoFields(isArcadeVideo) {
+      // Hide Arcade-only requirement checkboxes for AI Videos
+      const arcadeOnlyElements = document.querySelectorAll('.yt-hide');
+      arcadeOnlyElements.forEach(function(el) {
+        el.style.display = isArcadeVideo ? 'none' : '';
+      });
+    }
+
+    function formatDuration_(seconds) {
+      if (!seconds || seconds === 0) return '';
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      if (mins === 0) return secs + ' seconds';
+      if (secs === 0) return mins + ' minute' + (mins !== 1 ? 's' : '');
+      return mins + ':' + (secs < 10 ? '0' : '') + secs;
+    }
+
     function toggleYouTubeLivestreamFields() {
       const formatField = document.getElementById('youtubeFormat');
       const livestreamFields = document.getElementById('youtubeLivestreamFields');
@@ -1453,6 +1470,10 @@ function resetAssetSpecificFields() {
     currentDraft = null;
     aiDraftGenerated = false;
 
+    // Clear asset type (will be set during extraction)
+    document.getElementById('assetType').value = 'Interactive Demo';
+    document.getElementById('aiVideoSubtype').value = 'NA';
+
     // Clear form fields except creator identity (email, name, team)
     document.getElementById('demoTitle').value = '';
     document.getElementById('descriptionWithoutGid').value = '';
@@ -1551,8 +1572,11 @@ async function extractGuide() {
     document.getElementById('bodyText').value =
       currentExtractedGuide.bodyText || '';
 
-    // Set YouTube flag and populate YouTube fields
+    // Set asset type flags
     window._isYouTube = currentExtractedGuide.isYouTube === true;
+    window._isArcadeVideo = currentExtractedGuide.isArcadeVideo === true;
+
+    // YouTube
     if (window._isYouTube) {
       // Populate channel - show helper if auto-populated
       const channelField = document.getElementById('youtubeChannel');
@@ -1681,8 +1705,40 @@ async function extractGuide() {
 
       // Show YouTube fields, hide Arcade-only fields
       toggleYouTubeFields(true);
-    } else {
+    }
+    // Arcade AI Video
+    else if (window._isArcadeVideo) {
+      // Set Asset Type hidden fields
+      document.getElementById('assetType').value = 'AI Video';
+      document.getElementById('aiVideoSubtype').value = 'Arcade AI Video';
+
+      // Set duration from extraction (read-only)
+      const durationField = document.getElementById('duration');
+      if (currentExtractedGuide.arcadeVideoDuration) {
+        durationField.value = formatDuration_(currentExtractedGuide.arcadeVideoDuration);
+        durationField.readOnly = true;
+      } else {
+        durationField.value = '';
+        durationField.readOnly = false;
+      }
+
+      // Default Destination Channels to Interact Hub
+      if (!document.getElementById('distInteractHub').checked &&
+          !document.getElementById('distPublicSite').checked &&
+          !document.getElementById('distEventCampaigns').checked &&
+          !document.getElementById('distNone').checked) {
+        document.getElementById('distInteractHub').checked = true;
+      }
+
+      // Hide Arcade-specific requirements (synthetic voice, translation, mobile)
+      toggleArcadeVideoFields(true);
+    }
+    // Interactive Demo
+    else {
       toggleYouTubeFields(false);
+      toggleArcadeVideoFields(false);
+      document.getElementById('assetType').value = 'Interactive Demo';
+      document.getElementById('aiVideoSubtype').value = 'NA';
     }
 
     document.getElementById('extractedCard').style.display = 'block';
