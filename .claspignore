@@ -8,6 +8,7 @@ docs/**
 CLAUDE.md
 .claude/**
 tests/**
+Test_*.js
 playwright-report/**
 .deployed-head-backup/**
 .deployment-verification/**
