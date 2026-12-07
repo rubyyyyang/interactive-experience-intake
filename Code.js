@@ -2090,3 +2090,258 @@ function verifyYouTubeSourceEligibility_(metadata) {
   // Note: Upcoming livestreams are allowed for pre-registration
 }
 
+/**
+ * ======================================================================
+ * GEMINI VIDEO ANALYSIS FUNCTIONS (Phase 3B)
+ * ======================================================================
+ * Arcade AI Video analysis via Gemini Files API
+ */
+
+/**
+ * Upload video to Gemini File API using resumable upload protocol
+ */
+function uploadVideoToGemini_(videoBlob, displayName) {
+  const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  if (!apiKey) throw new Error('Missing GEMINI_API_KEY in Script Properties');
+
+  const fileSize = videoBlob.getBytes().length;
+
+  // Step 1: Initialize resumable upload
+  const initUrl = 'https://generativelanguage.googleapis.com/upload/v1beta/files?key=' + apiKey;
+  const initResponse = UrlFetchApp.fetch(initUrl, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {
+      'X-Goog-Upload-Protocol': 'resumable',
+      'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': fileSize.toString(),
+      'X-Goog-Upload-Header-Content-Type': 'video/mp4'
+    },
+    payload: JSON.stringify({
+      file: {
+        displayName: displayName
+      }
+    }),
+    muteHttpExceptions: true
+  });
+
+  if (initResponse.getResponseCode() !== 200) {
+    throw new Error('Gemini File API init failed: HTTP ' + initResponse.getResponseCode());
+  }
+
+  // Case-insensitive header lookup (Apps Script may normalize header names)
+  const responseHeaders = initResponse.getHeaders();
+  const uploadUrlHeaderKey = Object.keys(responseHeaders).find(function(key) {
+    return key.toLowerCase() === 'x-goog-upload-url';
+  });
+  const uploadUrl = uploadUrlHeaderKey ? responseHeaders[uploadUrlHeaderKey] : null;
+
+  if (!uploadUrl) {
+    throw new Error('No upload URL in Gemini File API response');
+  }
+
+  // Step 2: Upload file bytes and finalize
+  const uploadResponse = UrlFetchApp.fetch(uploadUrl, {
+    method: 'post',
+    contentType: 'video/mp4',
+    headers: {
+      'X-Goog-Upload-Offset': '0',
+      'X-Goog-Upload-Command': 'upload, finalize'
+    },
+    payload: videoBlob,
+    muteHttpExceptions: true
+  });
+
+  if (uploadResponse.getResponseCode() !== 200) {
+    throw new Error('Gemini file upload failed: HTTP ' + uploadResponse.getResponseCode());
+  }
+
+  // Parse file metadata from finalized upload response
+  const fileMetadata = JSON.parse(uploadResponse.getContentText()).file;
+
+  if (!fileMetadata || !fileMetadata.name || !fileMetadata.uri) {
+    throw new Error('Invalid file metadata in Gemini upload response');
+  }
+
+  return fileMetadata;
+}
+
+/**
+ * Poll file status until ACTIVE or FAILED
+ * Bounded polling: max 60 attempts (2 min timeout)
+ */
+function waitForVideoProcessing_(fileName) {
+  const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  const maxAttempts = 60; // 60 * 2s = 2 min max wait
+  const pollInterval = 2000; // 2 seconds
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const statusUrl = 'https://generativelanguage.googleapis.com/v1beta/' + fileName + '?key=' + apiKey;
+    const statusResponse = UrlFetchApp.fetch(statusUrl, {
+      muteHttpExceptions: true
+    });
+
+    if (statusResponse.getResponseCode() !== 200) {
+      throw new Error('Gemini file status check failed: HTTP ' + statusResponse.getResponseCode());
+    }
+
+    const fileData = JSON.parse(statusResponse.getContentText());
+
+    if (fileData.state === 'ACTIVE') {
+      return fileData;
+    }
+
+    if (fileData.state === 'FAILED') {
+      throw new Error('Gemini video processing FAILED: ' + JSON.stringify(fileData.error || {}));
+    }
+
+    // Still processing
+    if (attempt < maxAttempts - 1) {
+      Utilities.sleep(pollInterval);
+    }
+  }
+
+  throw new Error('Gemini video processing timeout after ' + (maxAttempts * pollInterval / 1000) + ' seconds');
+}
+
+/**
+ * Analyze video content using Gemini
+ */
+function analyzeVideoWithGemini_(fileUri, videoMetadata, additionalContext) {
+  const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  const modelId = 'gemini-2.0-flash'; // Use current Intake model
+
+  const contextPrompt = additionalContext
+    ? '\n\nAdditional context provided by creator:\n' + additionalContext
+    : '';
+
+  const prompt = `You are analyzing a video for the Red Hat Interactive Experience Intake system.
+
+Video metadata:
+- Title: ${videoMetadata.title}
+- Duration: ${videoMetadata.duration} seconds${contextPrompt}
+
+Analyze this video and extract the following information:
+
+1. **Summary**: A concise 1-2 sentence description of what this video demonstrates or explains.
+
+2. **Products & Technologies**: List ALL Red Hat products, technologies, tools, or platforms that are SHOWN or MENTIONED. Be specific with product names.
+
+3. **Key Points**: The main messages, features, or capabilities highlighted in the narration or visual content.
+
+4. **Visual Content**: Describe what is shown visually - UI screens, dashboards, workflows, commands, processes, or demonstrations.
+
+5. **Use Case**: What problem does this solve? What scenario or workflow does it address?
+
+6. **Target Audience**: Who would benefit from this video? (e.g., developers, architects, IT ops, decision makers)
+
+7. **Journey Stage**: Based on the content and depth, is this:
+   - Awareness (introduction, overview, "what is")
+   - Consideration (comparison, features, capabilities)
+   - Decision (detailed how-to, implementation, proof points)
+   - Adoption (advanced usage, best practices)
+
+8. **Content Type Inference**: Based on the video content, what best describes this:
+   - Demo (hands-on walkthrough of product features)
+   - Tutorial (step-by-step instructions)
+   - Overview (high-level introduction)
+   - Use Case (specific problem-solution scenario)
+   - Other (describe)
+
+Return ONLY valid JSON with these fields:
+{
+  "summary": "1-2 sentence summary",
+  "products_shown": ["Product 1", "Product 2"],
+  "key_points": ["Point 1", "Point 2", "Point 3"],
+  "visual_content": ["Visual element 1", "Visual element 2"],
+  "use_case": "Description of problem/solution",
+  "target_audience": "Who this is for",
+  "journey_stage": "Awareness | Consideration | Decision | Adoption",
+  "content_type_inference": "Demo | Tutorial | Overview | Use Case | Other",
+  "uncertainties": ["What could not be verified"]
+}
+
+Be specific and grounded in what you see and hear. Do not invent features not shown.`;
+
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + modelId + ':generateContent?key=' + apiKey;
+
+  const requestPayload = {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: prompt
+          },
+          {
+            fileData: {
+              mimeType: 'video/mp4',
+              fileUri: fileUri
+            }
+          }
+        ]
+      }
+    ],
+    generationConfig: {
+      temperature: 0.1,
+      maxOutputTokens: 8192,
+      responseMimeType: 'application/json'
+    }
+  };
+
+  const response = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(requestPayload),
+    muteHttpExceptions: true
+  });
+
+  if (response.getResponseCode() !== 200) {
+    throw new Error('Gemini API error: HTTP ' + response.getResponseCode() + ' - ' + response.getContentText());
+  }
+
+  const result = JSON.parse(response.getContentText());
+
+  if (result.promptFeedback && result.promptFeedback.blockReason) {
+    throw new Error('Gemini blocked prompt: ' + result.promptFeedback.blockReason);
+  }
+
+  const content = result.candidates && result.candidates[0] &&
+    result.candidates[0].content && result.candidates[0].content.parts &&
+    result.candidates[0].content.parts[0] && result.candidates[0].content.parts[0].text;
+
+  if (!content) {
+    throw new Error('Gemini returned empty content');
+  }
+
+  // Parse JSON response
+  try {
+    const analysis = JSON.parse(content);
+    // Add model info
+    analysis.model_used = modelId;
+    return analysis;
+  } catch (e) {
+    throw new Error('Failed to parse Gemini JSON: ' + e.message);
+  }
+}
+
+/**
+ * Delete uploaded file from Gemini File API
+ */
+function deleteGeminiFile_(fileName) {
+  const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  const deleteUrl = 'https://generativelanguage.googleapis.com/v1beta/' + fileName + '?key=' + apiKey;
+
+  try {
+    const response = UrlFetchApp.fetch(deleteUrl, {
+      method: 'delete',
+      muteHttpExceptions: true
+    });
+
+    if (response.getResponseCode() !== 200 && response.getResponseCode() !== 204) {
+      Logger.log('Warning: Gemini file deletion returned HTTP ' + response.getResponseCode());
+    }
+  } catch (e) {
+    Logger.log('Warning: Gemini file deletion failed: ' + e.message);
+  }
+}

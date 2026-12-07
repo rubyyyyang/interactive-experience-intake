@@ -189,8 +189,20 @@ function extractGuideContent(payload) {
 function generateDraftFromGuide(payload) {
   const extractedGuide = payload && payload.extractedGuide;
   const sessionId = payload && payload.sessionId || '';
+  const additionalContext = payload && payload.additionalContext || '';
   if (!extractedGuide) throw new Error('Missing extractedGuide');
 
+  // Route to Arcade Video analysis if applicable
+  if (extractedGuide.isArcadeVideo) {
+    return generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalContext);
+  }
+
+  // Route to YouTube-specific draft generation
+  if (extractedGuide.isYouTube) {
+    return generateDraftFromYouTube_(extractedGuide, sessionId);
+  }
+
+  // Interactive Demo draft generation (existing logic)
   logAnalyticsEvent_('ai_generation_start', {
     sessionId: sessionId,
     arcadeId: extractedGuide.arcadeId || '',
@@ -1196,4 +1208,326 @@ function truncateGuideJson_(json) {
   }
   obj.truncated = true;
   return JSON.stringify(obj);
+}
+
+/**
+ * Generate draft from Arcade AI Video analysis
+ */
+function generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalContext) {
+  logAnalyticsEvent_('ai_generation_start', {
+    sessionId: sessionId,
+    arcadeId: extractedGuide.arcadeId || '',
+    metadata: { model: 'gemini-2.0-flash (video)', assetType: 'AI Video' }
+  });
+
+  const startTime = Date.now();
+  var uploadedFileName = null;
+
+  try {
+    // Validate MP4 availability
+    if (!extractedGuide.arcadeVideoMp4Url) {
+      throw new Error('MP4 export not available - cannot analyze video');
+    }
+
+    // Download MP4
+    Logger.log('[Arcade Video] Downloading MP4...');
+    const downloadStart = Date.now();
+    const mp4Response = UrlFetchApp.fetch(extractedGuide.arcadeVideoMp4Url, {
+      muteHttpExceptions: true
+    });
+
+    if (mp4Response.getResponseCode() !== 200) {
+      throw new Error('MP4 download failed: HTTP ' + mp4Response.getResponseCode());
+    }
+
+    const mp4Blob = mp4Response.getBlob();
+    const fileSize = mp4Blob.getBytes().length;
+    const downloadDuration = Date.now() - downloadStart;
+
+    Logger.log('[Arcade Video] Downloaded ' + (fileSize / 1024 / 1024).toFixed(2) + ' MB in ' + (downloadDuration / 1000).toFixed(2) + 's');
+
+    // Upload to Gemini File API
+    Logger.log('[Arcade Video] Uploading to Gemini...');
+    const uploadStart = Date.now();
+    const fileMetadata = uploadVideoToGemini_(mp4Blob, 'arcade-video-' + extractedGuide.arcadeId);
+    uploadedFileName = fileMetadata.name;
+    const uploadDuration = Date.now() - uploadStart;
+
+    Logger.log('[Arcade Video] Upload complete in ' + (uploadDuration / 1000).toFixed(2) + 's');
+
+    // Wait for processing
+    Logger.log('[Arcade Video] Waiting for processing...');
+    const processingStart = Date.now();
+    const processedFile = waitForVideoProcessing_(fileMetadata.name);
+    const processingDuration = Date.now() - processingStart;
+
+    Logger.log('[Arcade Video] Processing complete in ' + (processingDuration / 1000).toFixed(2) + 's');
+
+    // Analyze video
+    Logger.log('[Arcade Video] Analyzing video content...');
+    const analysisStart = Date.now();
+    const videoAnalysis = analyzeVideoWithGemini_(processedFile.uri, {
+      title: extractedGuide.title,
+      duration: extractedGuide.arcadeVideoDuration
+    }, additionalContext);
+    const analysisDuration = Date.now() - analysisStart;
+
+    Logger.log('[Arcade Video] Analysis complete in ' + (analysisDuration / 1000).toFixed(2) + 's');
+
+    // Map to draft
+    const draft = mapVideoAnalysisToDraft_(videoAnalysis, extractedGuide);
+    const totalDuration = Date.now() - startTime;
+
+    logAnalyticsEvent_('ai_generation_complete', {
+      sessionId: sessionId,
+      arcadeId: extractedGuide.arcadeId || '',
+      durationMs: totalDuration,
+      metadata: {
+        durationMs: totalDuration,
+        downloadMs: downloadDuration,
+        uploadMs: uploadDuration,
+        processingMs: processingDuration,
+        analysisMs: analysisDuration,
+        fileSizeMb: (fileSize / 1024 / 1024).toFixed(2),
+        modelUsed: videoAnalysis.model_used
+      }
+    });
+
+    return {
+      success: true,
+      draft: draft,
+      modelUsed: videoAnalysis.model_used,
+      promptVersion: 'video-analysis-v1',
+      generatedAt: new Date().toISOString(),
+      videoAnalysisPerformed: true,
+      processingTimeMs: totalDuration
+    };
+
+  } catch (error) {
+    const errorDuration = Date.now() - startTime;
+
+    logAnalyticsEvent_('ai_generation_error', {
+      sessionId: sessionId,
+      arcadeId: extractedGuide.arcadeId || '',
+      durationMs: errorDuration,
+      status: 'error',
+      metadata: { errorMessage: error.message, durationMs: errorDuration }
+    });
+
+    throw error;
+
+  } finally {
+    // Clean up uploaded file
+    if (uploadedFileName) {
+      Logger.log('[Arcade Video] Cleaning up uploaded file...');
+      deleteGeminiFile_(uploadedFileName);
+    }
+  }
+}
+
+/**
+ * Map video analysis to Intake draft format
+ */
+function mapVideoAnalysisToDraft_(videoAnalysis, extractedGuide) {
+  // Map to existing draft structure
+  const draft = {
+    demo_title: extractedGuide.title || '',
+
+    content_type_suggestion: mapContentTypeInference_(videoAnalysis.content_type_inference),
+
+    description_without_gid: videoAnalysis.summary || '',
+    description_for_seo: videoAnalysis.summary || '',
+
+    language_suggestions: ['English'],
+
+    cta_link_suggestions: [],
+
+    seo_keywords: extractKeywordsFromVideoAnalysis_(videoAnalysis),
+
+    vertical_suggestion: '',
+    event_or_project_suggestion: '',
+
+    primary_product_suggestion: videoAnalysis.products_shown && videoAnalysis.products_shown[0] || '',
+    other_products_suggestion: videoAnalysis.products_shown && videoAnalysis.products_shown.slice(1) || [],
+    other_products_other_text: '',
+
+    primary_topic_suggestion: '',
+    other_topics_suggestion: [],
+
+    tdp_suggestion: inferTdpFromVideoAnalysis_(videoAnalysis),
+    sales_tactic_suggestion: inferSalesTacticFromVideoAnalysis_(videoAnalysis),
+    marketing_program_suggestion: '',
+    group_suggestion: '',
+
+    tour_highlights: formatVideoHighlights_(videoAnalysis),
+
+    field_confidence: {
+      demo_title: 'high',
+      description_without_gid: videoAnalysis.summary ? 'medium' : 'low',
+      description_for_seo: videoAnalysis.summary ? 'medium' : 'low',
+      language_suggestions: 'low',
+      seo_keywords: videoAnalysis.products_shown && videoAnalysis.products_shown.length > 0 ? 'medium' : 'low',
+      primary_product_suggestion: videoAnalysis.products_shown && videoAnalysis.products_shown.length > 0 ? 'medium' : 'low',
+      other_products_suggestion: videoAnalysis.products_shown && videoAnalysis.products_shown.length > 1 ? 'medium' : 'low',
+      content_type_suggestion: videoAnalysis.content_type_inference ? 'medium' : 'low',
+      tdp_suggestion: 'low',
+      sales_tactic_suggestion: 'low',
+      tour_highlights: videoAnalysis.key_points && videoAnalysis.key_points.length > 0 ? 'medium' : 'low'
+    },
+
+    confidence_notes: [
+      'Video analysis extracted from visual and audio content using Gemini ' + (videoAnalysis.model_used || 'gemini-2.0-flash') + '.',
+      videoAnalysis.products_shown && videoAnalysis.products_shown.length > 0
+        ? 'Products identified: ' + videoAnalysis.products_shown.join(', ')
+        : 'No specific products clearly identified in video.',
+      videoAnalysis.uncertainties && videoAnalysis.uncertainties.length > 0
+        ? 'Uncertainties: ' + videoAnalysis.uncertainties.join('; ')
+        : '',
+      'Content Type, Vertical, and Event/Project should be reviewed and confirmed.'
+    ].filter(Boolean),
+
+    fields_needing_creator_confirmation: [
+      'Content Type',
+      'Vertical',
+      'Event/Project',
+      'Primary Product',
+      'TDP',
+      'Sales Tactic',
+      'Marketing Program'
+    ]
+  };
+
+  return draft;
+}
+
+function mapContentTypeInference_(inference) {
+  if (!inference) return '';
+  const lowerInference = inference.toLowerCase();
+  if (lowerInference.includes('demo')) return 'Demo';
+  if (lowerInference.includes('tutorial')) return 'Tutorial';
+  if (lowerInference.includes('overview')) return 'Overview';
+  if (lowerInference.includes('use case')) return 'Use Case';
+  return '';
+}
+
+function extractKeywordsFromVideoAnalysis_(analysis) {
+  const keywords = [];
+
+  if (analysis.products_shown) {
+    keywords.push(...analysis.products_shown);
+  }
+
+  if (analysis.use_case) {
+    const useTerms = analysis.use_case
+      .toLowerCase()
+      .split(/[,.\s]+/)
+      .filter(word => word.length > 4)
+      .slice(0, 5);
+    keywords.push(...useTerms);
+  }
+
+  return keywords.slice(0, 8);
+}
+
+function inferTdpFromVideoAnalysis_(analysis) {
+  if (!analysis.use_case) return 'N/A';
+
+  const useCase = analysis.use_case.toLowerCase();
+
+  if (useCase.includes('deploy') || useCase.includes('kubernetes') || useCase.includes('openshift')) {
+    return 'Application Modernization';
+  }
+  if (useCase.includes('security') || useCase.includes('compliance')) {
+    return 'Security';
+  }
+  if (useCase.includes('automation') || useCase.includes('ansible')) {
+    return 'IT Automation';
+  }
+  if (useCase.includes('cloud') || useCase.includes('hybrid')) {
+    return 'Hybrid Cloud Infrastructure';
+  }
+
+  return 'N/A';
+}
+
+function inferSalesTacticFromVideoAnalysis_(analysis) {
+  if (!analysis.use_case) return 'N/A';
+
+  const useCase = analysis.use_case.toLowerCase();
+
+  if (useCase.includes('getting started') || useCase.includes('introduction')) {
+    return 'Product Awareness';
+  }
+  if (useCase.includes('migration') || useCase.includes('move from')) {
+    return 'Competitive Displacement';
+  }
+  if (useCase.includes('trial') || useCase.includes('free')) {
+    return 'Trial / Freemium';
+  }
+
+  return 'N/A';
+}
+
+function formatVideoHighlights_(analysis) {
+  const highlights = [];
+
+  if (analysis.key_points) {
+    highlights.push(...analysis.key_points.slice(0, 3));
+  }
+
+  if (analysis.visual_content && highlights.length < 3) {
+    highlights.push(...analysis.visual_content.slice(0, 3 - highlights.length));
+  }
+
+  return highlights.slice(0, 6);
+}
+
+/**
+ * Generate draft from YouTube video (preserve existing behavior)
+ */
+function generateDraftFromYouTube_(extractedGuide, sessionId) {
+  // YouTube uses existing Interactive Demo draft generation
+  // but with minimal step text and read-only source metadata
+  logAnalyticsEvent_('ai_generation_start', {
+    sessionId: sessionId,
+    arcadeId: extractedGuide.arcadeId || '',
+    metadata: { model: MODEL_ID, promptVersion: PROMPT_VERSION, assetType: 'YouTube' }
+  });
+
+  const startTime = Date.now();
+
+  try {
+    const prompt = buildMetadataPrompt(extractedGuide);
+    const content = callGemini_(prompt, []);
+    const draft = normalizeDraft(parseModelJson(content));
+    const durationMs = Date.now() - startTime;
+
+    logAnalyticsEvent_('ai_generation_complete', {
+      sessionId: sessionId,
+      arcadeId: extractedGuide.arcadeId || '',
+      durationMs: durationMs,
+      metadata: { durationMs: durationMs, fieldConfidences: draft.field_confidence || {} }
+    });
+
+    return {
+      success: true,
+      draft: draft,
+      modelUsed: MODEL_ID,
+      promptVersion: PROMPT_VERSION,
+      generatedAt: new Date().toISOString(),
+      imagesUsed: 0
+    };
+  } catch (e) {
+    const errorDurationMs = Date.now() - startTime;
+
+    logAnalyticsEvent_('ai_generation_error', {
+      sessionId: sessionId,
+      arcadeId: extractedGuide.arcadeId || '',
+      durationMs: errorDurationMs,
+      status: 'error',
+      metadata: { errorMessage: e.message, durationMs: errorDurationMs }
+    });
+
+    throw e;
+  }
 }
