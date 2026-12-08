@@ -526,7 +526,7 @@
       </div>
 
       <div style="font-size:0.82rem; color:#5f6368; margin-bottom:8px;">
-        <strong>Duration:</strong> <span id="videoSourceDuration"></span>
+        <strong>Actual duration:</strong> <span id="videoSourceDuration"></span>
       </div>
 
       <div id="videoCreatedContainer" style="font-size:0.82rem; color:#5f6368; margin-bottom:12px; display:none;">
@@ -549,8 +549,7 @@
       </div>
 
       <div style="margin-top:12px; padding:10px; background:#f8f9fa; border:1px solid #dadce0; border-radius:4px; font-size:0.82rem; color:#3c4043;">
-        <strong>What happens when you Generate Draft:</strong><br>
-        The AI will analyze the actual video content - visuals, narration, UI screens shown, and demonstrated workflows - to generate metadata suggestions.
+        <strong>Generate Draft</strong> will analyze the video content to suggest metadata.
       </div>
     </div>
 
@@ -1526,17 +1525,26 @@ function resetAssetSpecificFields() {
     document.getElementById('assetType').value = 'Interactive Demo';
     document.getElementById('aiVideoSubtype').value = 'NA';
 
-    // Clear Arcade Video specific UI
+    // Clear Arcade Video specific UI and state
     if (document.getElementById('additionalContext')) {
       document.getElementById('additionalContext').value = '';
     }
     if (document.getElementById('arcadeVideoSourceInfo')) {
       document.getElementById('arcadeVideoSourceInfo').style.display = 'none';
     }
+    if (document.getElementById('videoThumbnail')) {
+      document.getElementById('videoThumbnail').src = '';
+      document.getElementById('videoThumbnailContainer').style.display = 'none';
+    }
+    if (document.getElementById('videoSourceCreated')) {
+      document.getElementById('videoSourceCreated').textContent = '';
+      document.getElementById('videoCreatedContainer').style.display = 'none';
+    }
     if (document.getElementById('stepTextContainer')) {
       document.getElementById('stepTextContainer').style.display = 'block';
     }
     window._isArcadeVideo = false;
+    window._isYouTube = false;
 
     // Clear form fields except creator identity (email, name, team)
     document.getElementById('demoTitle').value = '';
@@ -2209,7 +2217,7 @@ function populateFormFromDraft(draft) {
 
   let combinedDescription = draft.description_without_gid || draft.description_with_gid || '';
   if (Array.isArray(draft.tour_highlights) && draft.tour_highlights.length > 0) {
-    const highlightsLabel = window._isYouTube ? '\n\nThe video covers:\n' : '\n\nThe tour highlights:\n';
+    const highlightsLabel = (window._isYouTube || window._isArcadeVideo) ? '\n\nThe video covers:\n' : '\n\nThe tour highlights:\n';
     combinedDescription += highlightsLabel;
     combinedDescription += draft.tour_highlights.map(function(h) { return '- ' + h; }).join('\n');
   }
@@ -2295,11 +2303,13 @@ try {
 
         const draft = data.draft;
 
-        // Content Type optional for YouTube (AI suggestion if provided), default Technical Walkthrough for Arcade
-        if (!window._isYouTube) {
+        // Content Type optional for YouTube and Arcade AI Videos (AI suggestion), default Technical Walkthrough for Arcade Demos
+        if (!window._isYouTube && !window._isArcadeVideo) {
           setSelectValue('contentType', 'Technical Walkthrough');
         } else if (draft.content_type_suggestion) {
           setSelectValue('contentType', draft.content_type_suggestion);
+        } else {
+          setSelectValue('contentType', '');
         }
         document.getElementById('contentTypeOther').value = '';
 

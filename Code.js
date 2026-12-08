@@ -170,9 +170,18 @@ function extractArcadeVideoMetadata_(url) {
       }
     }
 
-    // Extract thumbnail and creation date if available
-    var thumbnailUrl = serializedVideo.thumbnail || '';
-    var createdAt = serializedVideo.createdAt || serializedVideo.created_at || '';
+    // Extract thumbnail and creation date using correct JSON paths
+    var thumbnailUrl = serializedVideo.thumbnailUrl || '';
+    var createdAt = serializedVideo.created && serializedVideo.created.__arcadeIsoDate
+      ? serializedVideo.created.__arcadeIsoDate
+      : (serializedVideo.publishedDate && serializedVideo.publishedDate.__arcadeIsoDate
+        ? serializedVideo.publishedDate.__arcadeIsoDate
+        : '');
+
+    // Extract file size from serializedLatestExport for validation
+    var fileSize = serializedLatestExport && serializedLatestExport.fileSize
+      ? serializedLatestExport.fileSize
+      : 0;
 
     return {
       success: true,
@@ -182,6 +191,7 @@ function extractArcadeVideoMetadata_(url) {
       mp4Url: mp4Url || '',
       thumbnailUrl: thumbnailUrl,
       createdAt: createdAt,
+      fileSize: fileSize,
       isArcadeVideo: true,
       sourceUrl: url,
       extractedGuide: {
@@ -201,7 +211,8 @@ function extractArcadeVideoMetadata_(url) {
         arcadeVideoDuration: serializedVideo.duration || 0,
         arcadeVideoMp4Url: mp4Url || '',
         arcadeVideoThumbnailUrl: thumbnailUrl,
-        arcadeVideoCreatedAt: createdAt
+        arcadeVideoCreatedAt: createdAt,
+        arcadeVideoFileSize: fileSize
       }
     };
   } catch (error) {

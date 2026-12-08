@@ -1236,28 +1236,45 @@ function generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalCont
       throw new Error('MP4 export not available - cannot analyze video');
     }
 
-    // Download MP4
+    // Pre-download file size validation if available from source
+    const MAX_FILE_SIZE = 45 * 1024 * 1024; // 45 MB conservative limit
+    if (extractedGuide.arcadeVideoFileSize) {
+      const sourceSizeMB = extractedGuide.arcadeVideoFileSize / 1024 / 1024;
+      if (extractedGuide.arcadeVideoFileSize > MAX_FILE_SIZE) {
+        throw new Error('Video file too large: ' + sourceSizeMB.toFixed(2) + ' MB (max 45 MB). Complete metadata manually.');
+      }
+      Logger.log('[Arcade Video] Source file size: ' + sourceSizeMB.toFixed(2) + ' MB');
+    }
+
+    // Download MP4 with no automatic redirects
     Logger.log('[Arcade Video] Downloading MP4...');
     const downloadStart = Date.now();
     const mp4Response = UrlFetchApp.fetch(extractedGuide.arcadeVideoMp4Url, {
-      muteHttpExceptions: true
+      muteHttpExceptions: true,
+      followRedirects: false
     });
 
-    if (mp4Response.getResponseCode() !== 200) {
-      throw new Error('MP4 download failed: HTTP ' + mp4Response.getResponseCode());
+    const responseCode = mp4Response.getResponseCode();
+
+    // Handle redirects manually
+    if (responseCode >= 300 && responseCode < 400) {
+      throw new Error('MP4 URL redirected (HTTP ' + responseCode + '). Cannot follow redirects for security. Contact support.');
+    }
+
+    if (responseCode !== 200) {
+      throw new Error('MP4 download failed: HTTP ' + responseCode);
     }
 
     const mp4Blob = mp4Response.getBlob();
     const fileSize = mp4Blob.getBytes().length;
     const downloadDuration = Date.now() - downloadStart;
 
-    // Validate file size (Gemini supports up to 2GB, but Apps Script has limits)
-    const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB limit for Apps Script safety
+    // Post-download size validation
     if (fileSize > MAX_FILE_SIZE) {
-      throw new Error('Video file too large: ' + (fileSize / 1024 / 1024).toFixed(2) + ' MB (max 100 MB)');
+      throw new Error('Downloaded file too large: ' + (fileSize / 1024 / 1024).toFixed(2) + ' MB (max 45 MB). Complete metadata manually.');
     }
     if (fileSize === 0) {
-      throw new Error('Video file is empty (0 bytes)');
+      throw new Error('Downloaded file is empty (0 bytes)');
     }
 
     Logger.log('[Arcade Video] Downloaded ' + (fileSize / 1024 / 1024).toFixed(2) + ' MB in ' + (downloadDuration / 1000).toFixed(2) + 's');
