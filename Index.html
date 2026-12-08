@@ -1068,7 +1068,8 @@
                            Array.from(document.querySelectorAll('label')).find(l =>
                              l.textContent.toLowerCase().includes('duration'));
       if (durationLabel) {
-        durationLabel.textContent = isYt ? 'Actual duration' : 'Estimated duration';
+        const isArcadeVideo = window._isArcadeVideo;
+        durationLabel.textContent = (isYt || isArcadeVideo) ? 'Actual duration' : 'Estimated duration';
       }
 
       // Quarter: set readonly for YouTube (auto-derived from source), editable for Arcade
@@ -1914,6 +1915,8 @@ async function extractGuide() {
 
     // Manual fallback for YouTube when API extraction fails
     const isYtUrl = /(?:youtube\.com|youtu\.be)/.test(arcadeUrl);
+    const isArcadeVideoUrl = /(?:interact\.redhat\.com|arcade\.software)\/share\/videos\//.test(arcadeUrl);
+
     if (isYtUrl) {
       // Enable manual YouTube entry mode
       window._isYouTube = true;
@@ -1932,9 +1935,41 @@ async function extractGuide() {
       document.getElementById('extractedCard').style.display = 'block';
       toggleYouTubeFields(true);
 
-      // Show helper for manual entry
       setStatus('extractStatus',
         'YouTube API extraction failed. The form below is ready for manual metadata entry. Click "Generate Draft" when you\'ve entered the basic information, or proceed directly to the form.',
+        'error');
+    } else if (isArcadeVideoUrl) {
+      // Enable manual Arcade AI Video entry mode
+      window._isArcadeVideo = true;
+      currentExtractedGuide = {
+        isArcadeVideo: true,
+        sourceUrl: arcadeUrl,
+        shareUrl: arcadeUrl,
+        guideUrl: arcadeUrl,
+        arcadeId: '',
+        title: '',
+        bodyText: '',
+        stepTexts: [],
+        arcadeVideoDuration: 0,
+        arcadeVideoMp4Url: '',
+        warnings: ['Arcade Video extraction failed. Please enter metadata manually.']
+      };
+
+      document.getElementById('creationLink').value = arcadeUrl;
+      document.getElementById('guideTitle').value = '';
+      document.getElementById('extractedCard').style.display = 'block';
+      document.getElementById('assetType').value = 'AI Video';
+      document.getElementById('aiVideoSubtype').value = 'Arcade AI Video';
+      document.getElementById('arcadeVideoSourceInfo').style.display = 'block';
+      document.getElementById('stepTextContainer').style.display = 'none';
+      document.getElementById('videoSourceLink').href = arcadeUrl;
+      document.getElementById('videoSourceDuration').textContent = 'Unknown';
+      document.getElementById('mp4Unavailable').style.display = 'block';
+      document.getElementById('mp4Available').style.display = 'none';
+      toggleArcadeVideoFields(true);
+
+      setStatus('extractStatus',
+        'Arcade Video extraction failed. The metadata form is ready for manual entry. AI analysis is unavailable - complete all fields manually.',
         'error');
     }
   } finally {
@@ -2397,8 +2432,19 @@ try {
           }
 
           if (stage !== 'Unknown') {
-            errorMessage = `Draft generation failed at: ${stage}\n\n${errorMessage}\n\nYou can complete the metadata form manually.`;
+            errorMessage = `Draft generation failed at: ${stage}\n\n${errorMessage}\n\nComplete the metadata form below manually.`;
           }
+
+          // Open form for manual completion (preserve asset classification and source info)
+          document.getElementById('assetType').value = 'AI Video';
+          document.getElementById('aiVideoSubtype').value = 'Arcade AI Video';
+          if (currentExtractedGuide.arcadeVideoDuration) {
+            document.getElementById('duration').value = formatDuration_(currentExtractedGuide.arcadeVideoDuration);
+            document.getElementById('duration').readOnly = true;
+          }
+          document.getElementById('formSection').style.display = 'block';
+          highlightEmptyRequired();
+          attachRequiredFieldListeners();
         }
 
         setStatus('generateStatus', errorMessage, 'error');

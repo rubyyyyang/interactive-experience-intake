@@ -244,21 +244,22 @@ function generateDraftFromGuide(payload) {
 
   try {
     const prompt = buildMetadataPrompt(extractedGuide);
-    const content = callGemini_(prompt, interleavedParts);
-    const draft = normalizeDraft(parseModelJson(content));
+    const geminiResult = callGemini_(prompt, interleavedParts);
+    const draft = normalizeDraft(parseModelJson(geminiResult.content));
     const durationMs = Date.now() - startTime;
+    const actualModel = geminiResult.modelUsed || MODEL_ID;
 
     logAnalyticsEvent_('ai_generation_complete', {
       sessionId: sessionId,
       arcadeId: extractedGuide.arcadeId || '',
       durationMs: durationMs,
-      metadata: { durationMs: durationMs, fieldConfidences: draft.field_confidence || {} }
+      metadata: { durationMs: durationMs, fieldConfidences: draft.field_confidence || {}, modelUsed: actualModel }
     });
 
     return {
       success: true,
       draft: draft,
-      modelUsed: MODEL_ID,
+      modelUsed: actualModel,
       promptVersion: PROMPT_VERSION,
       generatedAt: new Date().toISOString(),
       imagesUsed: imagesUsed
@@ -301,12 +302,13 @@ function refineDraftWithAnswers(payload) {
   });
 
   const prompt = buildRefinementPrompt_(originalDraft, creatorAnswers);
-  const content = callGemini_(prompt, []);
-  const draft = normalizeDraft(parseModelJson(content));
+  const geminiResult = callGemini_(prompt, []);
+  const draft = normalizeDraft(parseModelJson(geminiResult.content));
+  const actualModel = geminiResult.modelUsed || MODEL_ID;
   return {
     success: true,
     draft: draft,
-    modelUsed: MODEL_ID,
+    modelUsed: actualModel,
     promptVersion: PROMPT_VERSION,
     generatedAt: new Date().toISOString(),
     refined: true
@@ -430,9 +432,9 @@ function callGemini_(prompt, interleavedParts) {
   if (result.deprecatedModel) {
     const fallbackResult = callGeminiWithModel_(FALLBACK_MODEL_ID, apiKey, prompt, interleavedParts);
     notifyModelDeprecation_(MODEL_ID, FALLBACK_MODEL_ID);
-    return fallbackResult.content;
+    return { content: fallbackResult.content, modelUsed: FALLBACK_MODEL_ID };
   }
-  return result.content;
+  return { content: result.content, modelUsed: MODEL_ID };
 }
 
 function callGeminiWithModel_(modelId, apiKey, prompt, interleavedParts) {
@@ -1231,34 +1233,82 @@ function generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalCont
   var uploadedFileName = null;
 
   try {
-    // Validate MP4 availability
-    if (!extractedGuide.arcadeVideoMp4Url) {
+    // Validate and re-fetch source page server-side (do not trust client-provided URLs)
+    const sourceUrl = extractedGuide.guideUrl || extractedGuide.sourceUrl;
+    if (!sourceUrl) {
+      throw new Error('Source URL not available');
+    }
+
+    Logger.log('[Arcade Video] Re-validating source page...');
+    const sourceResponse = UrlFetchApp.fetch(sourceUrl, {
+      muteHttpExceptions: true,
+      followRedirects: false
+    });
+
+    if (sourceResponse.getResponseCode() >= 300 && sourceResponse.getResponseCode() < 400) {
+      throw new Error('Source URL redirected. Cannot follow redirects for security.');
+    }
+
+    if (sourceResponse.getResponseCode() !== 200) {
+      throw new Error('Source page fetch failed: HTTP ' + sourceResponse.getResponseCode());
+    }
+
+    const sourceHtml = sourceResponse.getContentText();
+    const nextDataMatch = sourceHtml.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!nextDataMatch) {
+      throw new Error('Source page metadata not found');
+    }
+
+    const nextData = JSON.parse(nextDataMatch[1]);
+    const pageProps = nextData && nextData.props && nextData.props.pageProps;
+    if (!pageProps) {
+      throw new Error('Source page structure invalid');
+    }
+
+    const serializedLatestExport = pageProps.serializedLatestExport;
+    if (!serializedLatestExport || !serializedLatestExport.outputUrl) {
       throw new Error('MP4 export not available - cannot analyze video');
     }
 
-    // Pre-download file size validation if available from source
+    // Validate MP4 URL hostname server-side
+    const mp4Url = serializedLatestExport.outputUrl;
+    const mp4HostMatch = mp4Url.match(/^https:\/\/([^\/]+)/);
+    if (!mp4HostMatch) {
+      throw new Error('MP4 URL is not HTTPS or invalid format');
+    }
+    const mp4Hostname = mp4HostMatch[1];
+    const trustedHosts = ['cdn.arcade.software', 'storage.googleapis.com'];
+    const isTrusted = trustedHosts.some(function(host) {
+      return mp4Hostname === host || mp4Hostname.endsWith('.' + host);
+    });
+    if (!isTrusted) {
+      throw new Error('MP4 URL from untrusted host: ' + mp4Hostname);
+    }
+
+    // Pre-download file size validation from verified source
     const MAX_FILE_SIZE = 45 * 1024 * 1024; // 45 MB conservative limit
-    if (extractedGuide.arcadeVideoFileSize) {
-      const sourceSizeMB = extractedGuide.arcadeVideoFileSize / 1024 / 1024;
-      if (extractedGuide.arcadeVideoFileSize > MAX_FILE_SIZE) {
-        throw new Error('Video file too large: ' + sourceSizeMB.toFixed(2) + ' MB (max 45 MB). Complete metadata manually.');
-      }
-      Logger.log('[Arcade Video] Source file size: ' + sourceSizeMB.toFixed(2) + ' MB');
+    const sourceFileSize = serializedLatestExport.fileSize || 0;
+    if (sourceFileSize > MAX_FILE_SIZE) {
+      const sourceSizeMB = sourceFileSize / 1024 / 1024;
+      throw new Error('Video file too large: ' + sourceSizeMB.toFixed(2) + ' MB (max 45 MB). Complete metadata manually.');
+    }
+    if (sourceFileSize > 0) {
+      Logger.log('[Arcade Video] Verified source file size: ' + (sourceFileSize / 1024 / 1024).toFixed(2) + ' MB');
     }
 
     // Download MP4 with no automatic redirects
     Logger.log('[Arcade Video] Downloading MP4...');
     const downloadStart = Date.now();
-    const mp4Response = UrlFetchApp.fetch(extractedGuide.arcadeVideoMp4Url, {
+    const mp4Response = UrlFetchApp.fetch(mp4Url, {
       muteHttpExceptions: true,
       followRedirects: false
     });
 
     const responseCode = mp4Response.getResponseCode();
 
-    // Handle redirects manually
+    // Reject redirects
     if (responseCode >= 300 && responseCode < 400) {
-      throw new Error('MP4 URL redirected (HTTP ' + responseCode + '). Cannot follow redirects for security. Contact support.');
+      throw new Error('MP4 download redirected (HTTP ' + responseCode + '). Cannot follow redirects for security.');
     }
 
     if (responseCode !== 200) {
@@ -1321,9 +1371,10 @@ function generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalCont
     });
 
     // Call shared Gemini API with unified prompt and video
-    const content = callGemini_(prompt, parts);
-    const draft = normalizeDraft(parseModelJson(content));
+    const geminiResult = callGemini_(prompt, parts);
+    const draft = normalizeDraft(parseModelJson(geminiResult.content));
     const analysisDuration = Date.now() - analysisStart;
+    const actualModel = geminiResult.modelUsed || MODEL_ID;
 
     Logger.log('[Arcade Video] Draft generation complete in ' + (analysisDuration / 1000).toFixed(2) + 's');
 
@@ -1340,14 +1391,14 @@ function generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalCont
         processingMs: processingDuration,
         analysisMs: analysisDuration,
         fileSizeMb: (fileSize / 1024 / 1024).toFixed(2),
-        modelUsed: MODEL_ID
+        modelUsed: actualModel
       }
     });
 
     return {
       success: true,
       draft: draft,
-      modelUsed: MODEL_ID,
+      modelUsed: actualModel,
       promptVersion: PROMPT_VERSION,
       generatedAt: new Date().toISOString(),
       videoAnalysisPerformed: true,
@@ -1395,21 +1446,22 @@ function generateDraftFromYouTube_(extractedGuide, sessionId) {
 
   try {
     const prompt = buildMetadataPrompt(extractedGuide);
-    const content = callGemini_(prompt, []);
-    const draft = normalizeDraft(parseModelJson(content));
+    const geminiResult = callGemini_(prompt, []);
+    const draft = normalizeDraft(parseModelJson(geminiResult.content));
     const durationMs = Date.now() - startTime;
+    const actualModel = geminiResult.modelUsed || MODEL_ID;
 
     logAnalyticsEvent_('ai_generation_complete', {
       sessionId: sessionId,
       arcadeId: extractedGuide.arcadeId || '',
       durationMs: durationMs,
-      metadata: { durationMs: durationMs, fieldConfidences: draft.field_confidence || {} }
+      metadata: { durationMs: durationMs, fieldConfidences: draft.field_confidence || {}, modelUsed: actualModel }
     });
 
     return {
       success: true,
       draft: draft,
-      modelUsed: MODEL_ID,
+      modelUsed: actualModel,
       promptVersion: PROMPT_VERSION,
       generatedAt: new Date().toISOString(),
       imagesUsed: 0
