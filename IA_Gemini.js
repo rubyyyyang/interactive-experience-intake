@@ -1239,6 +1239,11 @@ function generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalCont
       throw new Error('Source URL not available');
     }
 
+    // Validate source URL before fetch
+    if (!isArcadeVideoUrl_(sourceUrl)) {
+      throw new Error('Invalid or untrusted source URL');
+    }
+
     Logger.log('[Arcade Video] Re-validating source page...');
     const sourceResponse = UrlFetchApp.fetch(sourceUrl, {
       muteHttpExceptions: true,

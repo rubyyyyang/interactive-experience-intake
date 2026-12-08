@@ -165,15 +165,20 @@ test('Defect 3: Index.html extraction error handler provides manual fallback for
 });
 
 test('Defect 3: Index.html draft generation error handler provides manual fallback for Arcade Videos', () => {
-  // Find generateDraft error handler - broader search
-  const generateMatch = html.match(/Complete the metadata form[\s\S]{0,100}manually/);
-  if (!generateMatch) {
-    throw new Error('Draft generation error handler with manual fallback message not found');
+  // Should provide manual entry message
+  if (!html.includes('metadata form below is ready for manual entry')) {
+    throw new Error('Draft generation error handler should provide manual entry message');
   }
 
-  // Should mention manual completion
-  if (!html.includes('Complete the metadata form') || !html.includes('manually')) {
-    throw new Error('Should provide manual completion message on draft failure');
+  // Should open form section on failure - check within draft generation error handler
+  const generateMatch = html.match(/async function generateDraft\(\)[\s\S]+?finally/);
+  if (!generateMatch) {
+    throw new Error('generateDraft function not found');
+  }
+  const funcBody = generateMatch[0];
+
+  if (!funcBody.includes("window._isArcadeVideo") || !funcBody.includes("'formSection').style.display = 'block'")) {
+    throw new Error('Should open form section on draft generation failure for Arcade Videos');
   }
 });
 

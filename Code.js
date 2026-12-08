@@ -114,20 +114,19 @@ function extractArcadeVideoMetadata_(url) {
     }
     var videoId = videoIdMatch[1];
 
-    // Fetch page HTML with redirect validation
+    // Fetch page HTML - reject redirects
     var response = UrlFetchApp.fetch(url, {
       muteHttpExceptions: true,
-      followRedirects: true
+      followRedirects: false
     });
+
+    // Reject redirect responses
+    if (response.getResponseCode() >= 300 && response.getResponseCode() < 400) {
+      throw new Error('URL redirected. Cannot follow redirects for security.');
+    }
 
     if (response.getResponseCode() !== 200) {
       throw new Error('Failed to fetch video page: HTTP ' + response.getResponseCode());
-    }
-
-    // Validate redirect destination if redirected
-    var finalUrl = response.getHeaders()['Location'] || response.getHeaders()['location'] || url;
-    if (finalUrl !== url && !isArcadeVideoUrl_(finalUrl)) {
-      throw new Error('URL redirected to untrusted destination: ' + finalUrl);
     }
 
     var html = response.getContentText();

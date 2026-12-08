@@ -291,7 +291,7 @@ test('Error handling identifies failure stage', () => {
     throw new Error('Should identify specific failure stages for Arcade AI Video');
   }
 
-  if (!funcBody.includes('Complete the metadata form') && !funcBody.includes('manually')) {
+  if (!funcBody.includes('metadata form') || !funcBody.includes('manual')) {
     throw new Error('Should provide manual fallback message on failure');
   }
 });
