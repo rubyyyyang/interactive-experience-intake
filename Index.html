@@ -1641,6 +1641,11 @@ function clearAiDraftState() {
   if (confRow) confRow.style.display = 'none';
   const aiFeedback = document.getElementById('aiDraftFeedbackSection');
   if (aiFeedback) aiFeedback.style.display = 'none';
+  // Clear stale AI metadata so it is not persisted on manual submission.
+  currentAiMeta = { modelUsed: '', promptVersion: '', generatedAt: '' };
+  currentDraft = null;
+  const modelInfo = document.getElementById('aiModelInfo');
+  if (modelInfo) modelInfo.value = '';
 }
 
 async function extractGuide() {
