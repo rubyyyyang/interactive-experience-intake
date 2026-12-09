@@ -176,6 +176,13 @@ cursor: not-allowed;
 - **Border:** `#dadce0`
 - **Text:** "Review all AI-generated fields before submitting"
 - **Style:** Simplified, neutral (not blue)
+- **Visibility:** Shown when a Gemini draft was generated; hidden and replaced by the Manual Entry Notice when extraction or generation fails, then restored after a successful generation.
+
+### Manual Entry Notice
+- **Background:** `#fff7ed` (pale orange)
+- **Border-left:** `4px solid #b45309` (amber)
+- **Text:** "Automatic drafting was unavailable. Complete all required fields below manually before submitting."
+- **Applied to:** Step 3 when Arcade AI Video extraction or draft generation fails and the form opens for manual completion.
 
 ### Pilot Mode Warning
 - **Background:** `#fff7ed` (pale orange)

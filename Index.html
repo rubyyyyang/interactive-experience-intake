@@ -580,6 +580,13 @@
       </div>
     </div>
 
+    <div id="manualEntryNotice" style="display:none; background:#fff7ed; border:1px solid #f0d9b5; border-left:4px solid #b45309; border-radius:8px; padding:14px 18px; margin:0 0 16px 0;">
+      <div style="font-size:0.82rem; font-weight:600; color:#3c4043; margin-bottom:6px;">Manual metadata entry</div>
+      <div style="font-size:0.82rem; color:#5f6368; line-height:1.5;">
+        <strong style="color:#3c4043;">Automatic drafting was unavailable.</strong> Complete all required fields below manually before submitting. The asset type and any available source details have been preserved.
+      </div>
+    </div>
+
     <!-- Compact confidence + explanation -->
     <div id="confidenceRow" style="display:none; margin:12px 0 20px 0;">
       <details style="font-size:0.82rem; color:#5f6368;">
@@ -1607,6 +1614,35 @@ function resetAssetSpecificFields() {
   }
 }
 
+// Swap the AI-generated draft banner for the manual-entry notice (failure path)
+function showManualEntryNotice() {
+  const aiNotice = document.getElementById('draftGeneratedNotice');
+  if (aiNotice) aiNotice.style.display = 'none';
+  const manualNotice = document.getElementById('manualEntryNotice');
+  if (manualNotice) manualNotice.style.display = 'block';
+}
+
+// Restore the AI-generated draft banner (successful generation path)
+function showAiDraftNotice() {
+  const manualNotice = document.getElementById('manualEntryNotice');
+  if (manualNotice) manualNotice.style.display = 'none';
+  const aiNotice = document.getElementById('draftGeneratedNotice');
+  if (aiNotice) aiNotice.style.display = 'block';
+}
+
+// Clear stale AI draft and confidence state before manual completion
+function clearAiDraftState() {
+  window._videoAnalysisPerformed = false;
+  aiDraftGenerated = false;
+  if (typeof clearConfidenceMarks === 'function') clearConfidenceMarks();
+  const confNotes = document.getElementById('aiConfidenceNotes');
+  if (confNotes) confNotes.value = '';
+  const confRow = document.getElementById('confidenceRow');
+  if (confRow) confRow.style.display = 'none';
+  const aiFeedback = document.getElementById('aiDraftFeedbackSection');
+  if (aiFeedback) aiFeedback.style.display = 'none';
+}
+
 async function extractGuide() {
   if (isExtracting) return;
   const arcadeUrl = document.getElementById('arcadeUrl').value.trim();
@@ -1947,7 +1983,6 @@ async function extractGuide() {
     } else if (isArcadeVideoUrl) {
       // Enable manual Arcade AI Video entry mode
       window._isArcadeVideo = true;
-      window._videoAnalysisPerformed = false;
       currentExtractedGuide = {
         isArcadeVideo: true,
         sourceUrl: arcadeUrl,
@@ -1983,13 +2018,15 @@ async function extractGuide() {
         formSection.style.display = 'block';
       }
 
-      // Clear any AI-generated draft banner
-      const draftNotice = document.getElementById('draftGeneratedNotice');
-      if (draftNotice) {
-        draftNotice.style.display = 'none';
-      }
+      // Clear stale AI draft/confidence state and replace the AI banner
+      clearAiDraftState();
+      showManualEntryNotice();
 
       toggleArcadeVideoFields(true);
+
+      // Validate required fields for manual completion
+      highlightEmptyRequired();
+      attachRequiredFieldListeners();
 
       setStatus('extractStatus',
         'Arcade Video extraction failed. The metadata form below is ready for manual entry. Complete all required fields.',
@@ -2430,6 +2467,9 @@ try {
           formSection.style.display = 'block';
         }
 
+        // Restore the AI-generated draft banner (in case a prior attempt failed)
+        showAiDraftNotice();
+
         highlightEmptyRequired();
         attachRequiredFieldListeners();
 
@@ -2458,14 +2498,9 @@ try {
             errorMessage = `Draft generation failed at: ${stage}\n\n${errorMessage}\n\nThe metadata form below is ready for manual entry.`;
           }
 
-          // Clear AI state and open form for manual completion
-          window._videoAnalysisPerformed = false;
-
-          // Clear AI-generated draft banner
-          const draftNotice = document.getElementById('draftGeneratedNotice');
-          if (draftNotice) {
-            draftNotice.style.display = 'none';
-          }
+          // Clear stale AI draft/confidence state and replace the AI banner
+          clearAiDraftState();
+          showManualEntryNotice();
 
           // Preserve asset classification and available source metadata
           document.getElementById('assetType').value = 'AI Video';

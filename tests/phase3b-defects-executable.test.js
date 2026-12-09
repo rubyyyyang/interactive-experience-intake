@@ -157,13 +157,13 @@ test('Manual fallback sets correct asset type and opens form', () => {
     throw new Error('Should open form section on extraction failure');
   }
 
-  // Should clear AI state
-  if (!errorHandler.includes('window._videoAnalysisPerformed = false')) {
+  // Should clear AI state (via clearAiDraftState helper)
+  if (!errorHandler.includes('clearAiDraftState()')) {
     throw new Error('Should clear AI analysis state');
   }
 
-  // Should hide AI-generated draft banner
-  if (!errorHandler.includes("'draftGeneratedNotice'")) {
+  // Should replace AI-generated draft banner with manual-entry notice
+  if (!errorHandler.includes('showManualEntryNotice()')) {
     throw new Error('Should handle draft notice banner');
   }
 });
