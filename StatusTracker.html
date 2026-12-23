@@ -2180,6 +2180,10 @@
   }
 
   function buildActionBanner(sub) {
+    // Lifecycle recommendations and response controls are Request_Master-only.
+    // A YouTube_Responses record must never surface lifecycle review controls,
+    // even if it shares a Number with a Request_Master record.
+    if (!isRequestMasterSub_(sub)) return '';
     // Only show for creator-owned actions
     if (!hasAction(sub) || !isCreatorAction(sub.perfAction)) return '';
 
@@ -2368,6 +2372,8 @@
 
   function buildAdminReviewPanel(sub) {
     if (!isAdmin) return '';
+    // Admin lifecycle review controls are Request_Master-only.
+    if (!isRequestMasterSub_(sub)) return '';
 
     var action = sub.perfAction || '';
     var actionStatus = (sub.perfActionStatus || '').trim();
@@ -2568,6 +2574,21 @@
       .requestChanges(queueRowIndex, notes);
   }
 
+  // Lifecycle actions apply only to Request_Master records. Numbers are assigned
+  // per-sheet, so a YouTube_Responses record can share a Number with a
+  // Request_Master record. Resolve lifecycle lookups by sourceRepository + Number
+  // so a same-Number collision never selects the wrong record. Submissions built
+  // without an explicit source default to Request_Master.
+  var REQUEST_MASTER_SOURCE = 'Request_Master';
+  function isRequestMasterSub_(s) {
+    return (s.sourceRepository || REQUEST_MASTER_SOURCE) === REQUEST_MASTER_SOURCE;
+  }
+  function findLifecycleSubmission_(num) {
+    return allSubmissions.find(function(s) {
+      return String(s.requestNumber) === String(num) && isRequestMasterSub_(s);
+    });
+  }
+
   function adminCancel(queueRowIndex, demoNumber) {
     // Close the admin review panel without making changes
     var detailRow = document.querySelector('.detail-row');
@@ -2583,8 +2604,8 @@
   function adminApproveRetirement(queueRowIndex, demoNumber, actionLabel) {
     var notes = document.getElementById('admin-notes-' + demoNumber).value.trim();
 
-    // Get submission data to show Drupal link if available
-    var sub = allSubmissions.find(function(s) { return s.requestNumber === demoNumber; });
+    // Get submission data to show Drupal link if available (Request_Master only)
+    var sub = findLifecycleSubmission_(demoNumber);
     if (!sub) {
       alert('Error: Could not find submission data.');
       return;
@@ -2796,7 +2817,7 @@
   }
 
   function submitLifecycleResponse(num, action) {
-    var sub = allSubmissions.find(function(s) { return s.requestNumber === num; });
+    var sub = findLifecycleSubmission_(num);
     if (!sub) return;
 
     var response = document.getElementById('resp-sel-' + num).value;
@@ -2848,7 +2869,8 @@
           // Fast path: merge server-confirmed status update without full reload
           if (result.statusUpdate && result.statusUpdate.number === String(num)) {
             var idx = allSubmissions.findIndex(function(s) {
-              return String(s.requestNumber) === String(result.statusUpdate.number);
+              return String(s.requestNumber) === String(result.statusUpdate.number) &&
+                isRequestMasterSub_(s);
             });
             if (idx >= 0) {
               // Merge only the confirmed Action Status change
@@ -2876,7 +2898,7 @@
   }
 
   function submitActionResponse(num) {
-    var sub = allSubmissions.find(function(s) { return s.requestNumber === num; });
+    var sub = findLifecycleSubmission_(num);
     if (!sub) return;
 
     var response = document.getElementById('resp-sel-' + num).value;
@@ -2891,6 +2913,9 @@
     var payload = {
       number: num,
       globalId: (sub && sub.globalId) || '',
+      // Known source repository for the backend's sourceRepository + Number
+      // identity guard (lifecycle actions are Request_Master-only).
+      sourceRepository: (sub && sub.sourceRepository) || '',
       title: sub.title || '',
       action: sub.perfAction || '',
       response: response || '',

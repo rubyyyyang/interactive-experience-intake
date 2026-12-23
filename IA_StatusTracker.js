@@ -437,6 +437,12 @@ function getAllSubmissions() {
         }
       }
       for (let s = 0; s < submissions.length; s++) {
+        // Response-queue entries are keyed by Request_Master Number. Numbers are
+        // assigned per-sheet, so a YouTube_Responses submission can share a
+        // Number with a Request_Master record. Attach the pending lifecycle
+        // response only to the Request_Master record so review controls never
+        // surface on a YouTube row with a colliding Number.
+        if ((submissions[s].sourceRepository || 'Request_Master') !== 'Request_Master') continue;
         const num = submissions[s].requestNumber;
         if (num && pendingByNumber[num]) {
           submissions[s].pendingResponse = pendingByNumber[num];
