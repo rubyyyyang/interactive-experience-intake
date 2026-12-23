@@ -484,7 +484,7 @@
 <h2>1. Paste your URL</h2>
 
 <p class="helper" style="margin-bottom:12px;">
-  Arcade demos: make sure they're in the <strong>Red Hat Workspace</strong>. Video Demos: use the standard watch URL.
+  Supported formats: Arcade <strong>Interactive Demos</strong> and <strong>AI Videos</strong> (use the <strong>Red Hat Workspace</strong> share link), and <strong>YouTube</strong> videos, Shorts, and livestreams (use the standard YouTube URL).
 </p>
 
 <label for="arcadeUrl">Demo or Video URL <span class="required-note">*</span></label>
@@ -554,7 +554,9 @@
     </div>
 
     <div id="stepTextContainer">
-      <label>Extracted Step Text</label>
+      <label class="arcade-only">Extracted Step Text</label>
+      <label class="yt-only">YouTube Description</label>
+      <div class="helper yt-only">This is the description pulled from YouTube. AI-generated metadata is based on the video's YouTube source metadata (title, description, tags) — not an analysis of the actual video or its transcript.</div>
       <textarea id="stepTexts"></textarea>
     </div>
     
@@ -825,9 +827,12 @@
     <select id="creatorTeams"></select>
     <input id="creatorTeamOther" placeholder="Team name not in the list" style="display:none;">
 
-    <label>What quarter was this content created in? <span class="required-note">*</span></label>
-    <select id="quarter"></select>
-    <input id="quarterOther" placeholder="e.g., CY26Q3" style="display:none;">
+    <!-- Arcade only: YouTube published quarter is backend-managed and shown under Source Information -->
+    <div class="arcade-only">
+      <label>What quarter was this content created in? <span class="required-note">*</span></label>
+      <select id="quarter"></select>
+      <input id="quarterOther" placeholder="e.g., CY26Q3" style="display:none;">
+    </div>
 
     <div class="yt-hide">
     <div class="checkbox-row">
@@ -1229,7 +1234,12 @@
     const separator = text.indexOf(tourLabel) !== -1 ? tourLabel : videoLabel;
     const paragraphOnly = text.split(separator)[0];
     const paragraphCount = countWords(paragraphOnly);
-    const labelText = separator === videoLabel ? 'video coverage' : 'tour highlights';
+    // For YouTube, the appended section summarizes key points drawn from the
+    // YouTube source metadata (not an analysis of the video/transcript), so the
+    // wording stays consistent with the "YouTube Description" source distinction.
+    const labelText = separator === videoLabel
+      ? (window._isYouTube ? 'key points' : 'video coverage')
+      : 'tour highlights';
     el.textContent = paragraphCount + ' words in description + ' + labelText + ' appended. Suggested: ' + minWords + '-' + maxWords + ' words for description.';
   } else {
     el.textContent = count + ' words. Suggested: ' + minWords + '-' + maxWords + ' words.';

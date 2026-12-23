@@ -150,7 +150,21 @@ function getYouTubeResponsesData_() {
   }
 }
 
-function buildSubmissionFromRow_(row, headerMap, userEmail) {
+/**
+ * Classify a Status Tracker row into the frozen 3-label content scheme.
+ * URL-based precedence mirrors the Hub classifier:
+ *   YouTube URL                         -> "YouTube"
+ *   interact.redhat.com|arcade.software /share/videos/  -> "Video Demo"
+ *   anything else                       -> "Interactive Demo"
+ */
+function classifyStatusTrackerLabel_(productionLink, creationLink) {
+  var blob = (String(productionLink || '') + ' ' + String(creationLink || '')).toLowerCase();
+  if (/youtu\.be|youtube\.com/.test(blob)) return 'YouTube';
+  if (/(?:interact\.redhat\.com|arcade\.software)\/share\/videos\//.test(blob)) return 'Video Demo';
+  return 'Interactive Demo';
+}
+
+function buildSubmissionFromRow_(row, headerMap, userEmail, sourceRepository) {
   const col = STATUS_TRACKER_COLUMNS;
   const get = (name) => {
     const idx = headerMap[name];
@@ -180,9 +194,18 @@ function buildSubmissionFromRow_(row, headerMap, userEmail) {
   const lowerUserEmail = userEmail ? userEmail.toLowerCase().trim() : '';
   const isMine = lowerUserEmail && (creatorEmail === lowerUserEmail || requestorEmail === lowerUserEmail);
 
+  // Resolve content links once so they can also drive backend classification.
+  const creationLinkVal = extractLastLine_(get(col.CREATION_LINK)) ||
+    (get('YouTube Video ID') ? 'https://www.youtube.com/watch?v=' + get('YouTube Video ID') : '');
+  const productionLinkVal = extractLastLine_(get(col.PRODUCTION_LINK));
+
   return {
     title: get(col.FINAL_DEMO_TITLE) || get(col.SUGGESTED_DEMO_TITLE) || get('Video Title'),
     status: get(col.STATUS),
+    // Backend-driven content label (frozen 3-label scheme): "YouTube",
+    // "Video Demo" (Arcade AI Video), or "Interactive Demo". The client
+    // renders this verbatim instead of self-classifying.
+    contentLabel: classifyStatusTrackerLabel_(productionLinkVal, creationLinkVal),
     dateSubmitted: get(col.CREATOR_SUBMITTED_TS) || get(col.STATUS_RECEIVED_TS),
     primaryProduct: get(col.PRIMARY_PRODUCT),
     primaryTopic: get(col.PRIMARY_TOPIC),
@@ -190,13 +213,17 @@ function buildSubmissionFromRow_(row, headerMap, userEmail) {
     contentType: get(col.CONTENT_TYPE),
     creatorName: get(col.CREATOR_NAME),
     requestorName: get(col.REQUESTOR_NAME),
-    creationLink: extractLastLine_(get(col.CREATION_LINK)) || (get('YouTube Video ID') ? 'https://www.youtube.com/watch?v=' + get('YouTube Video ID') : ''),
+    creationLink: creationLinkVal,
     drupalPageUrl: get(col.DRUPAL_PAGE_URL) || get(col.PUBLIC_SITE_LINK) || get(col.RHAC_PAGE),
     publishedDate: get(col.STATUS_PUBLISHED_TS),
     globalId: get(col.GLOBAL_ID),
     requestNumber: get(col.NUMBER),
+    // Downstream source repository for the sourceRepository + Number identity
+    // model. Set by the caller from which sheet the row was read; defaults to
+    // Request_Master (the Arcade lifecycle repository).
+    sourceRepository: sourceRepository || 'Request_Master',
     description: get(col.DESCRIPTION),
-    productionLink: extractLastLine_(get(col.PRODUCTION_LINK)),
+    productionLink: productionLinkVal,
     duration: get(col.DURATION),
     quarter: get(col.QUARTER),
     creatorTeam: get(col.CREATOR_TEAM),
@@ -325,13 +352,13 @@ function getMySubmissions(searchName) {
 
         if (lowerSearch) {
           if (ytCn.includes(lowerSearch)) {
-            submissions.push(buildSubmissionFromRow_(ytData.rows[yi], ytData.headerMap, email));
+            submissions.push(buildSubmissionFromRow_(ytData.rows[yi], ytData.headerMap, email, 'YouTube_Responses'));
           }
         } else if (admin) {
-          submissions.push(buildSubmissionFromRow_(ytData.rows[yi], ytData.headerMap, email));
+          submissions.push(buildSubmissionFromRow_(ytData.rows[yi], ytData.headerMap, email, 'YouTube_Responses'));
         } else {
           if (ytCe === lowerEmail) {
-            submissions.push(buildSubmissionFromRow_(ytData.rows[yi], ytData.headerMap, email));
+            submissions.push(buildSubmissionFromRow_(ytData.rows[yi], ytData.headerMap, email, 'YouTube_Responses'));
           }
         }
       }
@@ -382,7 +409,7 @@ function getAllSubmissions() {
     const ytData = getYouTubeResponsesData_();
     if (ytData.rows && ytData.rows.length) {
       for (let yi = 0; yi < ytData.rows.length; yi++) {
-        const ytSub = buildSubmissionFromRow_(ytData.rows[yi], ytData.headerMap, email);
+        const ytSub = buildSubmissionFromRow_(ytData.rows[yi], ytData.headerMap, email, 'YouTube_Responses');
         if (!ytSub.status) continue;
         if (ytSub.globalId) seenGlobalIds.add(ytSub.globalId);
         submissions.push(ytSub);
@@ -598,6 +625,22 @@ function submitCreatorResponse(payload) {
       return { success: false, error: 'Missing required fields.' };
     }
 
+    // SOURCE REPOSITORY GUARD: This lifecycle action entry point operates on
+    // Request_Master records only. Numbers are assigned per-sheet, so a
+    // YouTube_Responses record can share a Number with a Request_Master record.
+    // Reject any action the client reports as originating from another
+    // repository BEFORE resolving a Request_Master row, so a same-Number
+    // collision cannot target the wrong record even when Global ID is absent.
+    // Enforces the sourceRepository + Number identity model. Backward-compatible:
+    // when the client sends no sourceRepository (legacy), the downstream Global
+    // ID and recommendation guards still apply.
+    if (payload.sourceRepository && String(payload.sourceRepository).trim() !== 'Request_Master') {
+      return {
+        success: false,
+        error: 'Lifecycle actions are not available for ' + String(payload.sourceRepository).trim() + ' records.'
+      };
+    }
+
     // Open collaboration model: All authenticated Red Hat users can submit responses
     // Authorization is at the admin approval layer, not at the submission layer
     const { rows, headerMap } = getRequestMasterData_();
@@ -696,6 +739,7 @@ function submitCreatorResponse(payload) {
       const masterActionStatusIdx = allHeaders.indexOf(STATUS_TRACKER_COLUMNS.ACTION_STATUS);
       const masterStatusIdx = allHeaders.indexOf(STATUS_TRACKER_COLUMNS.STATUS);
       const masterRecommendedActionIdx = allHeaders.indexOf(STATUS_TRACKER_COLUMNS.RECOMMENDED_ACTION);
+      const masterGlobalIdIdx = allHeaders.indexOf(STATUS_TRACKER_COLUMNS.GLOBAL_ID);
 
       // PREFLIGHT: Validate required columns exist before any write
       if (masterNumIdx === -1 || masterActionStatusIdx === -1) {
@@ -720,6 +764,23 @@ function submitCreatorResponse(payload) {
 
       // Read only the target row (all columns)
       const targetRowData = masterSheet.getRange(targetRowIndex1Based, 1, 1, allHeaders.length).getValues()[0];
+
+      // RECORD IDENTITY GUARD: Numbers are assigned per-sheet, so a
+      // YouTube_Responses record and a Request_Master record can share the
+      // same Number. This response workflow is Request_Master-only; if the
+      // client sends the record's Global ID, verify it matches the resolved
+      // Master row before writing. This fails closed on any cross-record or
+      // cross-repository Number collision. Backward-compatible: skipped when
+      // either side lacks a Global ID (legacy rows).
+      if (payload.globalId && masterGlobalIdIdx !== -1) {
+        const masterGlobalId = String(targetRowData[masterGlobalIdIdx] || '').trim();
+        if (masterGlobalId && masterGlobalId !== String(payload.globalId).trim()) {
+          return {
+            success: false,
+            error: 'Record identity mismatch for #' + payload.number + '. Please refresh and try again.'
+          };
+        }
+      }
 
       // Extract required fields from target row
       const masterAssigned = masterAssignedIdx !== -1 ? String(targetRowData[masterAssignedIdx] || '').trim() : '';

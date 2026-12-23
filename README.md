@@ -9,14 +9,14 @@ It works together with the [Interactive Experience Hub](https://github.com/rubyy
 The Intake app currently supports:
 
 - creator submissions
-- Interactive Demo and Video Demo intake routing
-- AI-assisted metadata drafting and classification (Primary Topic + Topic for Interactive Demo, excluded for Video Demo)
+- Arcade (Interactive Demo / Video Demo) and YouTube intake routing
+- AI-assisted metadata drafting and classification (Primary Topic + Topic for Arcade submissions, excluded for YouTube)
 - creator and admin review experiences
 - Action Status processing
 - creator-facing Status Tracker
 - initial repository writes and downstream handoff to the Hub
 
-Interactive Experience is the overall content program. Interactive Demo and Video Demo are individual content types supported by the workflow.
+Interactive Experience is the overall content program. Content is classified into three labels (frozen terminology): **Interactive Demo** and **Video Demo** (both Arcade submissions routed to `Creator_Form_Raw` → `Request_Master`; "Video Demo" = Arcade AI Video `/share/videos/`), and **YouTube** (routed to `YouTube_Responses`). See [docs/status-tracker-lifecycle.md](docs/status-tracker-lifecycle.md) and [docs/user-guide.md](docs/user-guide.md).
 
 ## Development
 

@@ -2064,8 +2064,14 @@ function fetchYouTubeSourceMetadata_(videoId) {
     var liveBroadcastContent = snippet.liveBroadcastContent || 'none';
     var liveDate = liveDetails && liveDetails.scheduledStartTime ? liveDetails.scheduledStartTime.substring(0, 10) : '';
 
-    // Detect format
-    var format = detectYouTubeFormat_(liveBroadcastContent, '', true);
+    // Detect format (detectYouTubeFormat_ takes an options object, not
+    // positional args — passing positional args left every field undefined
+    // and always returned 'Video').
+    var format = detectYouTubeFormat_({
+      liveBroadcastContent: liveBroadcastContent,
+      hasLiveStreamingDetails: !!liveDetails,
+      title: snippet.title || ''
+    });
 
     // Series inference - same logic as extraction endpoint
     var title = snippet.title || '';

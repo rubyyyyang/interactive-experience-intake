@@ -9,6 +9,11 @@ CLAUDE.md
 .claude/**
 tests/**
 Test_*.js
+# Obsolete duplicate YouTube writer: its 4 shared functions collide with the
+# authoritative Code.js in Apps Script's shared global scope, and its unique
+# notifyYouTubeCreatorSubmission_ is unused (Code.js delegates notifications to
+# the Hub via notifyYouTubeViaWebhook_). Exclude from upload.
+Code_YouTubeWriter_Corrected.js
 playwright-report/**
 .deployed-head-backup/**
 .deployment-verification/**

@@ -1612,7 +1612,7 @@
 
       var displayStatus = isAdmin ? sub.status : getCreatorFacingStatus(sub.status);
       tr.innerHTML =
-        '<td class="title-cell">' + (isProcessing ? '' : '<span class="row-chevron">&#9654;</span>') + escapeHtml(sub.title || 'Untitled') + (/(?:youtu\.be|youtube\.com)/.test(sub.creationLink || sub.productionLink || '') ? ' <span style="font-size:0.65rem;padding:1px 5px;border-radius:3px;background:#f0f0f0;color:#666;vertical-align:middle;">Video Demo</span>' : ' <span style="font-size:0.65rem;padding:1px 5px;border-radius:3px;background:#f0f0f0;color:#666;vertical-align:middle;">Demo</span>') + '</td>' +
+        '<td class="title-cell">' + (isProcessing ? '' : '<span class="row-chevron">&#9654;</span>') + escapeHtml(sub.title || 'Untitled') + ' <span style="font-size:0.65rem;padding:1px 5px;border-radius:3px;background:#f0f0f0;color:#666;vertical-align:middle;">' + escapeHtml(sub.contentLabel || 'Interactive Demo') + '</span></td>' +
         '<td class="drupal-cell hide-mobile">' + drupalHtml + '</td>' +
         '<td class="creator-cell creator-col" title="' + escapeHtml(sub.creatorName || '') + '">' + escapeHtml(sub.creatorName || '—') + '</td>' +
         '<td><span class="status-badge ' + getStatusClass(displayStatus) + '">' + escapeHtml(displayStatus || '—') + '</span></td>' +
@@ -2824,6 +2824,10 @@
 
     var payload = {
       number: num,
+      globalId: (sub && sub.globalId) || '',
+      // Known source repository for the backend's sourceRepository + Number
+      // identity guard (lifecycle actions are Request_Master-only).
+      sourceRepository: (sub && sub.sourceRepository) || '',
       title: sub.title || '',
       type: 'lifecycle_response',
       action: action,
@@ -2886,6 +2890,7 @@
 
     var payload = {
       number: num,
+      globalId: (sub && sub.globalId) || '',
       title: sub.title || '',
       action: sub.perfAction || '',
       response: response || '',
@@ -3321,6 +3326,7 @@
     var sub = allSubmissions.find(function(s) { return String(s.requestNumber) === String(num); });
     var payload = {
       number: num,
+      globalId: (sub && sub.globalId) || '',
       title: sub ? sub.title : '',
       type: 'metadata_edit',
       action: '',
@@ -3356,6 +3362,7 @@
     var sub = allSubmissions.find(function(s) { return String(s.requestNumber) === String(num); });
     var payload = {
       number: num,
+      globalId: (sub && sub.globalId) || '',
       title: sub ? sub.title : '',
       type: 'metadata_edit',
       action: '',

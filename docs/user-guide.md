@@ -1,14 +1,26 @@
 # Interactive Experience Intake User Guide
 
-This guide covers the Interactive Experience Intake application for submitting Interactive Demos and Video Demos.
+This guide covers the Interactive Experience Intake application for submitting interactive and video content to the Interactive Experiences library.
 
 ---
 
 ## What is Interactive Experience Intake?
 
-Interactive Experience Intake is an internal Red Hat tool that streamlines the submission of Interactive Demos and Video Demos for inclusion in the Interactive Experiences library. The tool uses AI (Google Gemini) to analyze your demo content and automatically generate suggested metadata, significantly reducing the manual effort required to complete intake forms.
+Interactive Experience Intake is an internal Red Hat tool that streamlines content submission for inclusion in the Interactive Experiences library. The tool uses AI (Google Gemini) to analyze your content and automatically generate suggested metadata, significantly reducing the manual effort required to complete intake forms.
 
 **Note:** The current pilot uses Gemini 2.5 Flash.
+
+## Supported Formats
+
+You submit content by pasting one URL. The tool detects the format from the URL and labels it consistently across the library, Discovery, and the Status Tracker:
+
+| You paste | Detected as | Library label |
+|-----------|-------------|---------------|
+| An Arcade share URL (`interact.redhat.com/share/...` or `arcade.software/share/...`) | Interactive Demo | **Interactive Demo** |
+| An Arcade AI Video share URL (the `/share/videos/...` path) | Arcade AI Video | **Video Demo** |
+| A YouTube URL (`youtube.com/watch?v=...`, `youtu.be/...`, Shorts, or Live) | YouTube video | **YouTube** |
+
+Arcade links (including AI Video `/share/videos/` links) use the same Arcade intake form and the same downstream publishing pipeline; the **Video Demo** label is applied automatically for `/share/videos/` links. YouTube URLs switch the form into YouTube mode, which shows YouTube-specific fields (format, channel, series) and hides Topic fields.
 
 ## How the Tool Works
 
@@ -118,7 +130,7 @@ The intake form includes several types of metadata to help organize and discover
 - **Primary Topic** (required for Interactive Demo) — The main subject area or use case
 - **Topic** (optional for Interactive Demo) — Additional related topics
 
-Topic fields appear only for Interactive Demo submissions and are used to organize content on interact.redhat.com. Video Demo submissions do not include Topic fields.
+Topic fields appear for Arcade submissions (Interactive Demo and Arcade AI Video / "Video Demo") and are used to organize content on interact.redhat.com. YouTube submissions do not include Topic fields.
 
 ### Other Metadata
 - **Technology Decision Point (TDP)** — Strategic business driver
@@ -168,13 +180,16 @@ A: The admin team reviews all submissions before publishing to the Interactive E
 **Q: How long does review take?**  
 A: Check the Status Tracker for real-time updates on your submission status.
 
-**Q: Can I submit Video Demos?**  
-A: Yes! Paste a YouTube watch URL instead of an Arcade link. Some fields are specific to Interactive Demos (like Primary Topic and Topic) and will not appear for Video Demo submissions.
+**Q: Can I submit YouTube videos?**  
+A: Yes! Paste a YouTube URL instead of an Arcade link. The form switches to YouTube mode and shows YouTube-specific fields (format, channel, series). Some fields specific to Arcade submissions (like Primary Topic and Topic) do not appear for YouTube submissions.
+
+**Q: What's the difference between a Video Demo and a YouTube submission?**  
+A: A **Video Demo** is an Arcade AI Video — you submit it with an Arcade `/share/videos/...` link through the normal Arcade form, and it follows the Interactive Demo publishing pipeline. A **YouTube** submission is a YouTube-hosted video submitted with a YouTube URL. They are labeled differently in the library ("Video Demo" vs "YouTube").
 
 **Q: What's the difference between "Primary Product" and "Product" in the Status Tracker?**  
 A: "Primary Product" is the main product featured in your demo. "Product" lists any additional related products. Similarly, "Primary Topic" is the main subject area, and "Topic" lists additional related topics (Interactive Demo only).
 
 ---
 
-*Last updated: 2026-08-31*  
+*Last updated: 2026-12-23*  
 *Tool version: Pilot*
