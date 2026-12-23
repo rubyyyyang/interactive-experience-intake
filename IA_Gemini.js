@@ -79,27 +79,23 @@ function buildArcadeUrlInfo_(originalUrl, arcadeId, urlType) {
   };
 }
 
-function extractYouTubeContent_(url, videoId) {
-  var resp = YouTube.Videos.list('snippet,contentDetails', { id: videoId });
-  if (!resp.items || resp.items.length === 0) {
-    throw new Error('YouTube video not found or is private.');
+function extractYouTubeContent_(url) {
+  const result = extractYouTubeMetadata_(url);
+
+  if (!result.success) {
+    throw new Error(result.error || 'YouTube extraction failed');
   }
-  var snippet = resp.items[0].snippet;
-  var details = resp.items[0].contentDetails;
-  var description = snippet.description || '';
-  var durMatch = (details.duration || '').match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
-  var secs = durMatch
-    ? (parseInt(durMatch[1]||0)*3600 + parseInt(durMatch[2]||0)*60 + parseInt(durMatch[3]||0))
-    : 0;
-  var duration = Math.floor(secs/60) + ':' + (secs%60 < 10 ? '0' : '') + secs%60;
+
+  const description = result.description || '';
+
   return {
     extractedGuide: {
       isYouTube: true,
-      arcadeId: videoId,
+      arcadeId: result.videoId,
       sourceUrl: url,
       shareUrl: url,
       guideUrl: url,
-      title: snippet.title || '',
+      title: result.title || '',
       stepTexts: description
         ? description.substring(0, 1500).split('\n').filter(function(l) { return l.trim(); })
         : [],
@@ -109,18 +105,36 @@ function extractYouTubeContent_(url, videoId) {
       links: [],
       bodyText: description,
       warnings: [],
-      youtubeChannel: snippet.channelTitle || '',
-      youtubeDuration: duration,
-      youtubePublishedAt: snippet.publishedAt ? snippet.publishedAt.substring(0, 10) : ''
+      youtubeChannel: result.channel || '',
+      youtubeChannelId: result.channelId || '',
+      youtubeDuration: result.duration || '',
+      youtubePublishedAt: result.publishedDate || '',
+      youtubePublishedQuarter: result.publishedQuarter || '',
+      youtubeFormat: result.format || 'Video',
+      youtubeLiveStatus: result.liveStatus || null,
+      youtubeThumbnailUrl: result.thumbnailUrl || '',
+      youtubeAccessClassification: result.accessClassification || '',
+      youtubeSeriesInferred: result.seriesInferred || '',
+      youtubeLiveDate: result.liveDate || '',
+      youtubeDefaultLanguage: result.defaultLanguage || ''
     }
   };
 }
 
 function extractGuideContent(payload) {
   var inputUrl = ((typeof payload === 'object' ? payload.arcadeUrl || payload.url : payload) || '').trim();
-  var ytMatch = inputUrl.match(/(?:youtu\.be\/|watch\?v=|&v=|embed\/)([A-Za-z0-9_\-]{11})/);
-  if (ytMatch) return extractYouTubeContent_(inputUrl, ytMatch[1]);
 
+  // Route 1: YouTube (check first for existing contract)
+  if (isYouTubeUrl_(inputUrl)) {
+    return extractYouTubeContent_(inputUrl);
+  }
+
+  // Route 2: Arcade AI Video (check before Interactive Demo)
+  if (isArcadeVideoUrl_(inputUrl)) {
+    return extractArcadeVideoMetadata_(inputUrl);
+  }
+
+  // Route 3: Interactive Demo (default)
   const arcadeUrl = typeof payload === 'string'
     ? payload
     : payload && (payload.arcadeUrl || payload.arcadeId || payload.url);
@@ -175,8 +189,20 @@ function extractGuideContent(payload) {
 function generateDraftFromGuide(payload) {
   const extractedGuide = payload && payload.extractedGuide;
   const sessionId = payload && payload.sessionId || '';
+  const additionalContext = payload && payload.additionalContext || '';
   if (!extractedGuide) throw new Error('Missing extractedGuide');
 
+  // Route to Arcade Video analysis if applicable
+  if (extractedGuide.isArcadeVideo) {
+    return generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalContext);
+  }
+
+  // Route to YouTube-specific draft generation
+  if (extractedGuide.isYouTube) {
+    return generateDraftFromYouTube_(extractedGuide, sessionId);
+  }
+
+  // Interactive Demo draft generation (existing logic)
   logAnalyticsEvent_('ai_generation_start', {
     sessionId: sessionId,
     arcadeId: extractedGuide.arcadeId || '',
@@ -218,21 +244,22 @@ function generateDraftFromGuide(payload) {
 
   try {
     const prompt = buildMetadataPrompt(extractedGuide);
-    const content = callGemini_(prompt, interleavedParts);
-    const draft = normalizeDraft(parseModelJson(content));
+    const geminiResult = callGemini_(prompt, interleavedParts);
+    const draft = normalizeDraft(parseModelJson(geminiResult.content));
     const durationMs = Date.now() - startTime;
+    const actualModel = geminiResult.modelUsed || MODEL_ID;
 
     logAnalyticsEvent_('ai_generation_complete', {
       sessionId: sessionId,
       arcadeId: extractedGuide.arcadeId || '',
       durationMs: durationMs,
-      metadata: { durationMs: durationMs, fieldConfidences: draft.field_confidence || {} }
+      metadata: { durationMs: durationMs, fieldConfidences: draft.field_confidence || {}, modelUsed: actualModel }
     });
 
     return {
       success: true,
       draft: draft,
-      modelUsed: MODEL_ID,
+      modelUsed: actualModel,
       promptVersion: PROMPT_VERSION,
       generatedAt: new Date().toISOString(),
       imagesUsed: imagesUsed
@@ -275,12 +302,13 @@ function refineDraftWithAnswers(payload) {
   });
 
   const prompt = buildRefinementPrompt_(originalDraft, creatorAnswers);
-  const content = callGemini_(prompt, []);
-  const draft = normalizeDraft(parseModelJson(content));
+  const geminiResult = callGemini_(prompt, []);
+  const draft = normalizeDraft(parseModelJson(geminiResult.content));
+  const actualModel = geminiResult.modelUsed || MODEL_ID;
   return {
     success: true,
     draft: draft,
-    modelUsed: MODEL_ID,
+    modelUsed: actualModel,
     promptVersion: PROMPT_VERSION,
     generatedAt: new Date().toISOString(),
     refined: true
@@ -404,9 +432,9 @@ function callGemini_(prompt, interleavedParts) {
   if (result.deprecatedModel) {
     const fallbackResult = callGeminiWithModel_(FALLBACK_MODEL_ID, apiKey, prompt, interleavedParts);
     notifyModelDeprecation_(MODEL_ID, FALLBACK_MODEL_ID);
-    return fallbackResult.content;
+    return { content: fallbackResult.content, modelUsed: FALLBACK_MODEL_ID };
   }
-  return result.content;
+  return { content: result.content, modelUsed: MODEL_ID };
 }
 
 function callGeminiWithModel_(modelId, apiKey, prompt, interleavedParts) {
@@ -760,10 +788,13 @@ function decodeHtml_(value) {
 
 function buildMetadataPrompt(extractedGuide) {
   const isYouTube = extractedGuide.isYouTube === true;
-  const contentTypePhrase = isYouTube ? 'YouTube video' : 'interactive demo';
+  const isArcadeVideo = extractedGuide.isArcadeVideo === true;
+  const contentTypePhrase = isYouTube ? 'YouTube video' : (isArcadeVideo ? 'Arcade AI Video' : 'interactive demo');
 
   Logger.log('buildMetadataPrompt - isYouTube: ' + isYouTube);
+  Logger.log('buildMetadataPrompt - isArcadeVideo: ' + isArcadeVideo);
   Logger.log('buildMetadataPrompt - extractedGuide.isYouTube: ' + extractedGuide.isYouTube);
+  Logger.log('buildMetadataPrompt - extractedGuide.isArcadeVideo: ' + extractedGuide.isArcadeVideo);
 
   return `
 You are helping prepare an intake submission for a Red Hat ${contentTypePhrase}.
@@ -771,9 +802,11 @@ You are helping prepare an intake submission for a Red Hat ${contentTypePhrase}.
 Use only the guide content provided below. Do not invent product features, metrics, customer names, claims, or unsupported benefits.
 
 ${isYouTube
-  ? 'This is a YouTube video. Base your analysis on the video title and description provided below.'
+  ? 'This is a YouTube video. Base your analysis ONLY on the video title and description extracted via YouTube Data API. You have NOT analyzed the video content, transcript, or visuals — only the metadata provided by the creator. If the title and description lack sufficient detail for a field, mark it for creator confirmation rather than inferring unsupported details.'
+  : isArcadeVideo
+  ? 'This is an Arcade AI Video. The full video content has been provided for analysis. Watch the entire video and analyze what is shown visually and explained in narration. Base all metadata suggestions on what you observe in the video itself — the UI screens, workflows, commands, products shown, narration, and demonstrated capabilities. If the video does not provide sufficient evidence for a field, mark it for creator confirmation rather than guessing.'
   : 'The guide\'s step-by-step screenshots are attached in sequence. Treat them as if you are watching the full demo video from start to finish. Each image is labeled with its step number and text description. Go through every step in order and build a complete mental picture of:\n- What product or solution is being demonstrated\n- What the user does at each stage (install, configure, connect, create, deploy, etc.)\n- What UI screens, dialogs, and navigation elements appear\n- What the end result or outcome of the demo is'}
-Use this full understanding of the demo flow to inform every field in your response — especially the description, product suggestions, and SEO keywords.
+Use this full understanding of the ${isArcadeVideo ? 'video' : 'demo flow'} to inform every field in your response — especially the description, product suggestions, and SEO keywords.
 
 Return ONLY valid JSON that can be parsed by JSON.parse().
 Do not include markdown fences.
@@ -793,6 +826,7 @@ The response must be a single JSON object with exactly these fields:
 {
   "demo_title": "",
   "content_type_suggestion": "",
+  "journey_stage_suggestion": "",
   "description_without_gid": "",
   "description_for_seo": "",
   "language_suggestions": [],
@@ -819,20 +853,20 @@ Description + tour highlights (these two fields are displayed together as one co
 
 description_without_gid — the opening paragraph (high-level "what and why"):
 - EXACTLY 2 sentences, 30-50 words. No third sentence allowed.
-- Sentence 1: Focus on WHY this matters — what the user gains or what problem it solves. ${isYouTube ? 'E.g., "This YouTube video shows how [product] [solves problem / enables outcome] for [audience]."' : 'E.g., "This interactive demo helps [audience] [benefit/value] with [product]." or "See how [product] [solves problem / enables outcome] for [audience]."'}
-- Sentence 2: Briefly state the scope at a high level WITHOUT naming steps. E.g., "It walks through the full [setup / onboarding / workflow] experience from start to finish."
+- Sentence 1: Focus on WHY this matters — what the user gains or what problem it solves. ${isYouTube ? 'E.g., "This YouTube video demonstrates how [product] [solves problem / enables outcome] for [audience]." Use "demonstrates" or "explains" rather than implying you watched the video content.' : isArcadeVideo ? 'E.g., "The video covers how [product] [solves problem / enables outcome] for [audience]." Use "The video covers" or "The video demonstrates" to indicate video content analysis.' : 'E.g., "This interactive demo helps [audience] [benefit/value] with [product]." or "See how [product] [solves problem / enables outcome] for [audience]."'}
+- Sentence 2: Briefly state the scope at a high level WITHOUT naming steps. ${isYouTube ? 'E.g., "Based on the video description, it covers the [setup / workflow / architecture] from start to finish."' : isArcadeVideo ? 'E.g., "It demonstrates the complete [setup / workflow / architecture] from start to finish."' : 'E.g., "It walks through the full [setup / onboarding / workflow] experience from start to finish."'}
 - BANNED patterns — if ANY appear, rewrite before returning:
   * Action verbs from the demo (installing, configuring, connecting, enabling, activating, generating, deploying, creating, setting up, signing in, reviewing, accepting, providing, migrating, building)
-  * "It covers" followed by anything
+  * ${isArcadeVideo ? '"It covers" when not referring to video content (use "The video covers" instead for Arcade AI Videos)' : '"It covers" followed by anything'}
   * "from [action] to [action]" (e.g., "from installing to generating")
   * Listing actions with "and" (e.g., "installing X and connecting Y")
-  ${isYouTube ? '* Using "This interactive demo" when the content is a YouTube video (must use "This YouTube video" instead)' : ''}
+  ${isYouTube ? '* Using "This interactive demo" when the content is a YouTube video (must use "This YouTube video" instead)' : isArcadeVideo ? '* Using "This interactive demo" when the content is an Arcade AI Video (must use "The video" or "The video covers" instead)' : ''}
 
 tour_highlights — the bullet list (specific "how"):
-- 3 to 6 bullets listing every key step, tool, and action the demo shows.
+- 3 to 6 bullets listing every key step, tool, and action the ${isArcadeVideo ? 'video' : 'demo'} shows.
 - Each bullet: sentence fragment starting with a verb or "How to..." phrasing.
-- Be specific: name UI elements, dashboard panels, commands, config values, metrics, and tools visible in the screenshots.
-- Order bullets to follow the demo flow from start to finish.
+- Be specific: name UI elements, dashboard panels, commands, config values, metrics, and tools visible in the ${isArcadeVideo ? 'video' : 'screenshots'}.
+- Order bullets to follow the ${isArcadeVideo ? 'video' : 'demo'} flow from start to finish.
 - Bad: "Shows the product dashboard" — too vague.
 - Good: "Tracking per-pod cache hit rates, token throughput, and latency in Grafana" — specific.
 
@@ -841,6 +875,8 @@ The rule that connects them: description says the "what and why" with ZERO speci
 CORRECT example (write them as a pair like this):
   ${isYouTube
     ? 'description_without_gid: "This YouTube video shows how Red Hat AI helps organizations safely transition autonomous AI agents from developer laptops to secure, production-ready environments. It walks through the complete enterprise architecture and governance workflow from start to finish."\n  tour_highlights: ["Deploying autonomous multi-agent systems using Kagenti to bring your own agent", "Applying zero-trust flow with SPIFFE and SPIRE for secure workload identity", "Establishing a secure gateway using the Model Context Protocol (MCP)", "Delivering full model traceability in a private AI environment with Models-as-a-Service powered by llm-d", "Implementing agent guardrails to block biased or harmful responses"]'
+    : isArcadeVideo
+    ? 'description_without_gid: "The video covers how Red Hat OpenShift AI enables data scientists to build, train, and deploy machine learning models in a secure enterprise environment. It demonstrates the complete model development workflow from start to finish."\n  tour_highlights: ["Accessing the OpenShift AI dashboard and navigating the data science projects", "Creating a Jupyter notebook environment with custom Python libraries", "Training a fraud detection model using scikit-learn on enterprise data", "Deploying the trained model as a REST API endpoint for real-time inference", "Monitoring model performance metrics and prediction accuracy in production"]'
     : 'description_without_gid: "See how Ansible Lightspeed brings AI-assisted automation to your Ansible workflows in Visual Studio Code. This interactive demo walks through the full setup and first-use experience from start to finish."\n  tour_highlights: ["Installing the Red Hat Ansible extension from the VS Code Extensions Marketplace", "Enabling Ansible Lightspeed and inline suggestions in the extension settings", "Connecting to Ansible Lightspeed using a Red Hat customer portal account", "Activating the 90-day trial by accepting terms and conditions", "Generating an Ansible playbook using natural language prompts"]'}
 
 WRONG example (DO NOT do this):
@@ -856,7 +892,12 @@ SEO rules:
 - Do not include competitor names unless the guide content clearly mentions them.
 
 Important field rules:
-- Do not decide content_type_suggestion. Return an empty string for content_type_suggestion. The creator must choose Content Type.
+- ${isYouTube || isArcadeVideo ? 'For ' + (isYouTube ? 'YouTube' : 'Arcade AI') + ' videos, you may suggest a Content Type from the allowed options if clearly supported by the video ' + (isYouTube ? 'metadata' : 'content') + '. If unclear, return an empty string and add "content_type_suggestion" to fields_needing_creator_confirmation.' : 'Do not decide content_type_suggestion. Return an empty string for content_type_suggestion. The creator must choose Content Type.'}
+- For journey_stage_suggestion, choose only from the allowed Journey Stage options (Discover, Learn, Evaluate) based on the demo's primary purpose:
+  * Discover: Demos that introduce products, showcase capabilities, or raise awareness (e.g., product overviews, feature highlights, what's new)
+  * Learn: Demos that teach how to use features, explain concepts, or provide technical education (e.g., configuration walkthroughs, how-to guides, best practices)
+  * Evaluate: Demos that help users assess product fit, compare solutions, or make decisions (e.g., proof of concept, migration scenarios, ROI demonstrations)
+- If Journey Stage cannot be determined from the guide content, add "journey_stage_suggestion" to fields_needing_creator_confirmation.
 - Do not decide vertical_suggestion. Return an empty string for vertical_suggestion. The creator must choose the Vertical.
 - Do not decide event_or_project_suggestion. Return an empty string for event_or_project_suggestion. The creator must choose the Event or Project.
 - Do not make a group_suggestion. Return an empty string for group_suggestion. The creator must decide grouping manually.
@@ -865,13 +906,12 @@ Important field rules:
 - For primary_product_suggestion, choose only from the allowed Product options.
 - For other_products_suggestion, choose zero or more values only from the allowed Product options.
 - If the guide references a product not in the allowed list, include "Other" in other_products_suggestion AND set other_products_other_text to the actual product name(s) (e.g., "Veeam Kasten, Portworx"). If "Other" is selected but you cannot identify the product name, set other_products_other_text to "" and include "other_products_suggestion" in fields_needing_creator_confirmation.
-${isYouTube
-  ? '- Do NOT generate primary_topic_suggestion or other_topics_suggestion for YouTube videos. Return empty string and empty array respectively. Topics are only used for interactive demos.'
-  : '- For primary_topic_suggestion, choose only from the allowed Topic options.\n- For other_topics_suggestion, choose zero or more values only from the allowed Topic options.'}
-- For tdp_suggestion, choose only from the allowed Technology Decision Point options.
-- For sales_tactic_suggestion, choose only from the allowed Sales Tactic options.
-- For marketing_program_suggestion, choose only from the allowed Marketing Program options.
-- If there is not enough evidence, choose "N/A" where available and add the field name to fields_needing_creator_confirmation.
+- For primary_topic_suggestion, choose only from the allowed Topic options. ${isYouTube ? 'For YouTube videos, suggest a Topic when the title and description provide sufficient evidence. If unclear, use "" and add "primary_topic_suggestion" to fields_needing_creator_confirmation.' : isArcadeVideo ? 'For Arcade AI Videos, suggest a Topic based on the video content. If unclear, use "" and add "primary_topic_suggestion" to fields_needing_creator_confirmation.' : ''}
+- For other_topics_suggestion, choose zero or more values only from the allowed Topic options. ${isYouTube ? 'For YouTube videos, suggest Topics only when clearly supported by the metadata.' : isArcadeVideo ? 'For Arcade AI Videos, suggest Topics based on what is shown in the video.' : ''}
+- For tdp_suggestion, choose only from the allowed Technology Decision Point options. If there is insufficient evidence for a specific TDP, use "Needs mapping" and add "tdp_suggestion" to fields_needing_creator_confirmation.
+- For sales_tactic_suggestion, choose only from the allowed Sales Tactic options. If there is insufficient evidence for a specific Sales Tactic, use "Needs mapping" and add "sales_tactic_suggestion" to fields_needing_creator_confirmation.
+- For marketing_program_suggestion, choose only from the allowed Marketing Program options. If there is insufficient evidence for a specific Marketing Program, use "Needs mapping" and add "marketing_program_suggestion" to fields_needing_creator_confirmation.
+- Use "N/A" only when the field is genuinely not applicable (e.g., a general product overview that does not align with any specific TDP). "Needs mapping" means you lack sufficient evidence to determine the correct value.
 - Do not create new taxonomy values.
 - Do not use CTA links found in the guide page.
 - For cta_link_suggestions, choose exactly 3 links from the approved CTA link catalog below.
@@ -883,27 +923,27 @@ ${isYouTube
 
 field_confidence rules:
 - Return a "field_confidence" object where each key is a field name and the value is "high", "medium", or "low".
-- Include confidence for: demo_title, description_without_gid, description_for_seo, language_suggestions, seo_keywords, primary_product_suggestion, other_products_suggestion, ${isYouTube ? '' : 'primary_topic_suggestion, other_topics_suggestion, '}tdp_suggestion, sales_tactic_suggestion, marketing_program_suggestion, cta_link_suggestions, tour_highlights.
+- Include confidence for: demo_title, journey_stage_suggestion, description_without_gid, description_for_seo, language_suggestions, seo_keywords, primary_product_suggestion, other_products_suggestion, primary_topic_suggestion, other_topics_suggestion, tdp_suggestion, sales_tactic_suggestion, marketing_program_suggestion, cta_link_suggestions, tour_highlights.
 - "high" = strong direct evidence from guide text and screenshots.
 - "medium" = reasonable inference but some assumptions were made.
 - "low" = weak or no evidence, best guess or taxonomy fallback used.
 - Do not include confidence for content_type_suggestion, group_suggestion, vertical_suggestion, or event_or_project_suggestion.
-- If a field uses a fallback value like "N/A" or "No", its confidence should be "low" unless the guide clearly supports that answer.
+- If a field uses a fallback value like "N/A", "Needs mapping", or "No", its confidence should be "low" unless the guide clearly supports that answer.
 
 AI generation details rules:
 * confidence_notes will be shown in the "How this draft was generated" section.
 * Include 4 to 6 short notes.
-* The FIRST note must be a brief demo flow summary: describe the full journey the demo takes the user through, from beginning to end, in one sentence. For example: "Demo walks through installing the Ansible VS Code extension, enabling Lightspeed, connecting a Red Hat account, activating a 90-day trial, and generating a playbook."
-* The SECOND note should mention what was visually identified from the screenshots that text alone would not reveal (e.g., product branding, UI layout, specific dialog screens, navigation paths).
-* Remaining notes: focus on how the guide content was interpreted.
+* ${isYouTube ? 'The FIRST note must clarify the metadata source: "Analysis based on YouTube API metadata only (title, description, channel). Video content and transcript were not analyzed."' : isArcadeVideo ? 'The FIRST note must be a brief video flow summary: describe the full journey the video takes the viewer through, from beginning to end, in one sentence. For example: "Video demonstrates deploying OpenShift AI, creating a Jupyter environment, training a fraud detection model, deploying it as a REST API, and monitoring production metrics."' : 'The FIRST note must be a brief demo flow summary: describe the full journey the demo takes the user through, from beginning to end, in one sentence. For example: "Demo walks through installing the Ansible VS Code extension, enabling Lightspeed, connecting a Red Hat account, activating a 90-day trial, and generating a playbook."'}
+* ${isYouTube ? 'The SECOND note should summarize what the video description indicates the content covers.' : isArcadeVideo ? 'The SECOND note should mention what was visually identified from the video that title/description alone would not reveal (e.g., product UI screens, specific workflows shown, CLI commands executed, dashboard metrics displayed).' : 'The SECOND note should mention what was visually identified from the screenshots that text alone would not reveal (e.g., product branding, UI layout, specific dialog screens, navigation paths).'}
+* Remaining notes: focus on how the ${isArcadeVideo ? 'video' : 'guide'} content was interpreted.
 * Mention the main content signal, such as setup flow, migration flow, backup workflow, trial activation, or product overview.
-* Mention any important assumptions made from the guide title, step text, or repeated product terms.
+* Mention any important assumptions made from the ${isYouTube ? 'video metadata' : isArcadeVideo ? 'video narration, visuals, or repeated product terms' : 'guide title, step text, or repeated product terms'}.
 * Mention weak or missing evidence only if it affects review.
 * Do not comment on every field.
-* Do not mention fields left blank by instruction, such as Content Type or Group.
+* Do not mention fields left blank by instruction, such as ${isYouTube || isArcadeVideo ? 'Group' : 'Content Type or Group'}.
 * Do not say "as per instructions."
-* Do not use generic notes like "Generated from guide content" or "Please review all fields."
-* Good notes explain what the model saw in the pulled content and how that shaped the draft.
+* Do not use generic notes like "Generated from ${isArcadeVideo ? 'video' : 'guide'} content" or "Please review all fields."
+* Good notes explain what the model saw in the ${isArcadeVideo ? 'video' : 'pulled content'} and how that shaped the draft.
 
 Taxonomy fallback rules:
 - If a field has "N/A" as an allowed option and the guide does not provide enough evidence, use "N/A".
@@ -927,6 +967,9 @@ ${toCtaCatalogText(CTA_LINK_CATALOG)}
 
 Allowed Content Type options:
 ${toOptionList(FIELD_OPTIONS.contentTypes)}
+
+Allowed Journey Stage options:
+${toOptionList(FIELD_OPTIONS.journeyStages)}
 
 Allowed Language options:
 ${toOptionList(FIELD_OPTIONS.languages)}
@@ -1102,7 +1145,8 @@ function normalizeCtaSuggestions_(draft) {
 function normalizeDraft(draft) {
   return {
     demo_title: draft.demo_title || '',
-    content_type_suggestion: '',
+    content_type_suggestion: draft.content_type_suggestion || '',
+    journey_stage_suggestion: draft.journey_stage_suggestion || '',
     description_without_gid: draft.description_without_gid || draft.description_with_gid || '',
     description_for_seo: draft.description_for_seo || '',
     language_suggestions: normalizeStringArray(draft.language_suggestions || draft.language_suggestion),
@@ -1173,4 +1217,271 @@ function truncateGuideJson_(json) {
   }
   obj.truncated = true;
   return JSON.stringify(obj);
+}
+
+/**
+ * Generate draft from Arcade AI Video using shared metadata generation pipeline
+ */
+function generateDraftFromArcadeVideo_(extractedGuide, sessionId, additionalContext) {
+  logAnalyticsEvent_('ai_generation_start', {
+    sessionId: sessionId,
+    arcadeId: extractedGuide.arcadeId || '',
+    metadata: { model: MODEL_ID, assetType: 'Arcade AI Video', promptVersion: PROMPT_VERSION }
+  });
+
+  const startTime = Date.now();
+  var uploadedFileName = null;
+
+  try {
+    // Validate and re-fetch source page server-side (do not trust client-provided URLs)
+    const sourceUrl = extractedGuide.guideUrl || extractedGuide.sourceUrl;
+    if (!sourceUrl) {
+      throw new Error('Source URL not available');
+    }
+
+    // Validate source URL before fetch
+    if (!isArcadeVideoUrl_(sourceUrl)) {
+      throw new Error('Invalid or untrusted source URL');
+    }
+
+    Logger.log('[Arcade Video] Re-validating source page...');
+    const sourceResponse = UrlFetchApp.fetch(sourceUrl, {
+      muteHttpExceptions: true,
+      followRedirects: false
+    });
+
+    if (sourceResponse.getResponseCode() >= 300 && sourceResponse.getResponseCode() < 400) {
+      throw new Error('Source URL redirected. Cannot follow redirects for security.');
+    }
+
+    if (sourceResponse.getResponseCode() !== 200) {
+      throw new Error('Source page fetch failed: HTTP ' + sourceResponse.getResponseCode());
+    }
+
+    const sourceHtml = sourceResponse.getContentText();
+    const nextDataMatch = sourceHtml.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!nextDataMatch) {
+      throw new Error('Source page metadata not found');
+    }
+
+    const nextData = JSON.parse(nextDataMatch[1]);
+    const pageProps = nextData && nextData.props && nextData.props.pageProps;
+    if (!pageProps) {
+      throw new Error('Source page structure invalid');
+    }
+
+    const serializedLatestExport = pageProps.serializedLatestExport;
+    if (!serializedLatestExport || !serializedLatestExport.outputUrl) {
+      throw new Error('MP4 export not available - cannot analyze video');
+    }
+
+    // Validate MP4 URL hostname server-side
+    const mp4Url = serializedLatestExport.outputUrl;
+    const mp4HostMatch = mp4Url.match(/^https:\/\/([^\/]+)/);
+    if (!mp4HostMatch) {
+      throw new Error('MP4 URL is not HTTPS or invalid format');
+    }
+    const mp4Hostname = mp4HostMatch[1];
+    const trustedHosts = ['cdn.arcade.software', 'storage.googleapis.com'];
+    const isTrusted = trustedHosts.some(function(host) {
+      return mp4Hostname === host || mp4Hostname.endsWith('.' + host);
+    });
+    if (!isTrusted) {
+      throw new Error('MP4 URL from untrusted host: ' + mp4Hostname);
+    }
+
+    // Pre-download file size validation from verified source
+    const MAX_FILE_SIZE = 45 * 1024 * 1024; // 45 MB conservative limit
+    const sourceFileSize = serializedLatestExport.fileSize || 0;
+    if (sourceFileSize > MAX_FILE_SIZE) {
+      const sourceSizeMB = sourceFileSize / 1024 / 1024;
+      throw new Error('Video file too large: ' + sourceSizeMB.toFixed(2) + ' MB (max 45 MB). Complete metadata manually.');
+    }
+    if (sourceFileSize > 0) {
+      Logger.log('[Arcade Video] Verified source file size: ' + (sourceFileSize / 1024 / 1024).toFixed(2) + ' MB');
+    }
+
+    // Download MP4 with no automatic redirects
+    Logger.log('[Arcade Video] Downloading MP4...');
+    const downloadStart = Date.now();
+    const mp4Response = UrlFetchApp.fetch(mp4Url, {
+      muteHttpExceptions: true,
+      followRedirects: false
+    });
+
+    const responseCode = mp4Response.getResponseCode();
+
+    // Reject redirects
+    if (responseCode >= 300 && responseCode < 400) {
+      throw new Error('MP4 download redirected (HTTP ' + responseCode + '). Cannot follow redirects for security.');
+    }
+
+    if (responseCode !== 200) {
+      throw new Error('MP4 download failed: HTTP ' + responseCode);
+    }
+
+    const mp4Blob = mp4Response.getBlob();
+    const fileSize = mp4Blob.getBytes().length;
+    const downloadDuration = Date.now() - downloadStart;
+
+    // Post-download size validation
+    if (fileSize > MAX_FILE_SIZE) {
+      throw new Error('Downloaded file too large: ' + (fileSize / 1024 / 1024).toFixed(2) + ' MB (max 45 MB). Complete metadata manually.');
+    }
+    if (fileSize === 0) {
+      throw new Error('Downloaded file is empty (0 bytes)');
+    }
+
+    Logger.log('[Arcade Video] Downloaded ' + (fileSize / 1024 / 1024).toFixed(2) + ' MB in ' + (downloadDuration / 1000).toFixed(2) + 's');
+
+    // Upload to Gemini File API
+    Logger.log('[Arcade Video] Uploading to Gemini...');
+    const uploadStart = Date.now();
+    const fileMetadata = uploadVideoToGemini_(mp4Blob, 'arcade-video-' + extractedGuide.arcadeId);
+    uploadedFileName = fileMetadata.name;
+    const uploadDuration = Date.now() - uploadStart;
+
+    Logger.log('[Arcade Video] Upload complete in ' + (uploadDuration / 1000).toFixed(2) + 's');
+
+    // Wait for processing
+    Logger.log('[Arcade Video] Waiting for processing...');
+    const processingStart = Date.now();
+    const processedFile = waitForVideoProcessing_(fileMetadata.name);
+    const processingDuration = Date.now() - processingStart;
+
+    Logger.log('[Arcade Video] Processing complete in ' + (processingDuration / 1000).toFixed(2) + 's');
+
+    // Build unified metadata prompt with video context
+    Logger.log('[Arcade Video] Generating metadata draft...');
+    const analysisStart = Date.now();
+
+    // Prepare extractedGuide with additional context if provided
+    const guideWithContext = extractedGuide;
+    if (additionalContext) {
+      guideWithContext.additionalContext = additionalContext;
+    }
+
+    const prompt = buildMetadataPrompt(guideWithContext);
+
+    // Build parts array with video fileData reference
+    const parts = [];
+    if (additionalContext) {
+      parts.push({ text: 'Additional context from creator: ' + additionalContext });
+    }
+    parts.push({
+      fileData: {
+        fileUri: processedFile.uri,
+        mimeType: 'video/mp4'
+      }
+    });
+
+    // Call shared Gemini API with unified prompt and video
+    const geminiResult = callGemini_(prompt, parts);
+    const draft = normalizeDraft(parseModelJson(geminiResult.content));
+    const analysisDuration = Date.now() - analysisStart;
+    const actualModel = geminiResult.modelUsed || MODEL_ID;
+
+    Logger.log('[Arcade Video] Draft generation complete in ' + (analysisDuration / 1000).toFixed(2) + 's');
+
+    const totalDuration = Date.now() - startTime;
+
+    logAnalyticsEvent_('ai_generation_complete', {
+      sessionId: sessionId,
+      arcadeId: extractedGuide.arcadeId || '',
+      durationMs: totalDuration,
+      metadata: {
+        durationMs: totalDuration,
+        downloadMs: downloadDuration,
+        uploadMs: uploadDuration,
+        processingMs: processingDuration,
+        analysisMs: analysisDuration,
+        fileSizeMb: (fileSize / 1024 / 1024).toFixed(2),
+        modelUsed: actualModel
+      }
+    });
+
+    return {
+      success: true,
+      draft: draft,
+      modelUsed: actualModel,
+      promptVersion: PROMPT_VERSION,
+      generatedAt: new Date().toISOString(),
+      videoAnalysisPerformed: true,
+      processingTimeMs: totalDuration
+    };
+
+  } catch (error) {
+    const errorDuration = Date.now() - startTime;
+
+    logAnalyticsEvent_('ai_generation_error', {
+      sessionId: sessionId,
+      arcadeId: extractedGuide.arcadeId || '',
+      durationMs: errorDuration,
+      status: 'error',
+      metadata: { errorMessage: error.message, durationMs: errorDuration }
+    });
+
+    throw error;
+
+  } finally {
+    // Clean up uploaded file
+    if (uploadedFileName) {
+      Logger.log('[Arcade Video] Cleaning up uploaded file...');
+      const cleanupSuccess = deleteGeminiFile_(uploadedFileName);
+      if (!cleanupSuccess) {
+        Logger.log('[Arcade Video] Warning: Cleanup may have failed - check Gemini File API quota');
+      }
+    }
+  }
+}
+
+/**
+ * Generate draft from YouTube video (preserve existing behavior)
+ */
+function generateDraftFromYouTube_(extractedGuide, sessionId) {
+  // YouTube uses existing Interactive Demo draft generation
+  // but with minimal step text and read-only source metadata
+  logAnalyticsEvent_('ai_generation_start', {
+    sessionId: sessionId,
+    arcadeId: extractedGuide.arcadeId || '',
+    metadata: { model: MODEL_ID, promptVersion: PROMPT_VERSION, assetType: 'YouTube' }
+  });
+
+  const startTime = Date.now();
+
+  try {
+    const prompt = buildMetadataPrompt(extractedGuide);
+    const geminiResult = callGemini_(prompt, []);
+    const draft = normalizeDraft(parseModelJson(geminiResult.content));
+    const durationMs = Date.now() - startTime;
+    const actualModel = geminiResult.modelUsed || MODEL_ID;
+
+    logAnalyticsEvent_('ai_generation_complete', {
+      sessionId: sessionId,
+      arcadeId: extractedGuide.arcadeId || '',
+      durationMs: durationMs,
+      metadata: { durationMs: durationMs, fieldConfidences: draft.field_confidence || {}, modelUsed: actualModel }
+    });
+
+    return {
+      success: true,
+      draft: draft,
+      modelUsed: actualModel,
+      promptVersion: PROMPT_VERSION,
+      generatedAt: new Date().toISOString(),
+      imagesUsed: 0
+    };
+  } catch (e) {
+    const errorDurationMs = Date.now() - startTime;
+
+    logAnalyticsEvent_('ai_generation_error', {
+      sessionId: sessionId,
+      arcadeId: extractedGuide.arcadeId || '',
+      durationMs: errorDurationMs,
+      status: 'error',
+      metadata: { errorMessage: e.message, durationMs: errorDurationMs }
+    });
+
+    throw e;
+  }
 }

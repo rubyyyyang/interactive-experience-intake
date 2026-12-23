@@ -38,9 +38,12 @@
   border-left: 1px solid var(--border) !important;
 }
 
-.confidence-high { border-left: 4px solid #16a34a !important; }
-.confidence-medium { border-left: 4px solid #d97706 !important; }
-.confidence-low { border-left: 4px solid #dc2626 !important; }
+/* Removed persistent green borders for high-confidence fields */
+/* High confidence does not mean verified - removed visual treatment */
+.confidence-medium { border-left: 3px solid #f59e0b !important; }
+.confidence-low { border-left: 3px solid #f59e0b !important; }
+
+/* Subtle pale-yellow background for required fields needing creator input */
 .needs-input { background: #fefce8 !important; }
 
 .review-banner {
@@ -48,7 +51,8 @@
   font-size: 14px; line-height: 1.5;
   overflow: hidden;
 }
-.review-banner-good { background: #f0fdf4; border: 1px solid #bbf7d0; }
+/* Restrained amber indicator for AI suggestions needing attention */
+.review-banner-good { background: #f8f9fa; border: 1px solid #dadce0; }
 .review-banner-warning { background: #fffbeb; border: 1px solid #fde68a; }
 .review-banner-alert { background: #fef2f2; border: 1px solid #fecaca; }
 
@@ -168,6 +172,29 @@
       border-color: #bdc1c6;
     }
 
+    input:focus,
+    textarea:focus,
+    select:focus {
+      outline: none;
+      border-color: #6d28d9;
+      box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.1);
+    }
+
+    /* Ensure populated URL inputs and autofill use neutral background */
+    input:-webkit-autofill,
+    input:-webkit-autofill:hover,
+    input:-webkit-autofill:focus {
+      -webkit-box-shadow: 0 0 0 1000px #fff inset !important;
+      box-shadow: 0 0 0 1000px #fff inset !important;
+      background-color: #fff !important;
+    }
+
+    /* Populated fields should not have needs-input background */
+    input:not(:placeholder-shown):not(.needs-input),
+    textarea:not(:placeholder-shown):not(.needs-input) {
+      background: #fff;
+    }
+
 
 
     textarea {
@@ -178,8 +205,8 @@
       min-height: 120px;
     }
 
-    /* Intake form buttons - exclude Global Header */
-    button:not(.navButton):not(.mobileMenuToggle):not(.navDropdownButton) {
+    /* Intake form buttons - exclude Global Header and secondary buttons */
+    button:not(.navButton):not(.mobileMenuToggle):not(.navDropdownButton):not(.secondary) {
       margin-top: 16px;
       padding: 9px 20px;
       border: 0;
@@ -192,14 +219,21 @@
       transition: background 0.15s;
     }
 
-    button:not(.navButton):not(.mobileMenuToggle):not(.navDropdownButton):hover:not(:disabled) {
+    button:not(.navButton):not(.mobileMenuToggle):not(.navDropdownButton):not(.secondary):hover:not(:disabled) {
       background: #5b21b6;
     }
 
     button.secondary {
+      margin-top: 16px;
+      padding: 9px 20px;
       background: #fff;
       color: #5f6368;
       border: 1px solid #dadce0;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
     }
 
     button.secondary:hover:not(:disabled) {
@@ -248,6 +282,7 @@
     .checkbox-row input {
       width: auto;
       margin-top: 2px;
+      accent-color: #6d28d9;
     }
 
     .checkbox-row label {
@@ -410,6 +445,10 @@
     #confidenceRow details summary:hover {
       color: #6d28d9;
     }
+
+    /* Conditional visibility for Arcade vs YouTube */
+    body.youtube-mode .arcade-only { display: none !important; }
+    body:not(.youtube-mode) .yt-only { display: none !important; }
   </style>
 </head>
 
@@ -438,19 +477,21 @@
 
 <div class="card" style="border-left:4px solid #b45309; background:#fff7ed;">
   <strong>Pilot mode</strong> — please don't enter sensitive or confidential information.
-  <div style="margin-top:8px; font-size:0.82rem;">Prefer the original form? <a href="https://docs.google.com/forms/d/e/1FAIpQLSf47JpWYIHuVEu97fgXRJYaqxFA3E8lW01pkH4YiJr8vIY1Gg/viewform?usp=dialog" target="_blank" style="color:#b45309;">Submit via Google Form</a></div>
+  <div style="margin-top:8px; font-size:0.82rem;">Prefer the original form? <a href="https://docs.google.com/forms/d/e/1FAIpQLSf47JpWYIHuVEu97fgXRJYaqxFA3E8lW01pkH4YiJr8vIY1Gg/viewform?usp=dialog" target="_blank" style="color:#6d28d9;">Submit via Google Form</a></div>
 </div>
 
   <div id="urlSection" class="card">
 <h2>1. Paste your URL</h2>
 
 <p class="helper" style="margin-bottom:12px;">
-  Arcade demos: make sure they're in the <strong>Red Hat Workspace</strong>. Video Demos: use the standard watch URL.
+  Supported formats: Arcade <strong>Interactive Demos</strong> and <strong>AI Videos</strong> (use the <strong>Red Hat Workspace</strong> share link), and <strong>YouTube</strong> videos, Shorts, and livestreams (use the standard YouTube URL).
 </p>
 
 <label for="arcadeUrl">Demo or Video URL <span class="required-note">*</span></label>
 <input id="arcadeUrl" placeholder="https://interact.redhat.com/share/... or https://youtube.com/watch?v=...">
 <input id="arcadeId" type="hidden">
+<input id="assetType" type="hidden" value="Interactive Demo">
+<input id="aiVideoSubtype" type="hidden" value="NA">
 
 <button id="extractButton" onclick="extractGuide()">Extract Content</button>
 <div id="extractStatus" class="status"></div>
@@ -467,9 +508,57 @@
   
     <label>Extracted Title</label>
     <input id="guideTitle">
-    
-    <label>Extracted Step Text</label>
-    <textarea id="stepTexts"></textarea>
+
+    <!-- Arcade AI Video Source Info -->
+    <div id="arcadeVideoSourceInfo" style="display:none; margin-top:16px; padding:14px; background:#f8f9fa; border:1px solid #dadce0; border-radius:8px;">
+      <div style="font-size:0.82rem; font-weight:600; color:#3c4043; margin-bottom:10px;">Video Source Information</div>
+
+      <div id="videoThumbnailContainer" style="margin-bottom:12px; display:none;">
+        <img id="videoThumbnail" style="max-width:200px; border-radius:4px; border:1px solid #dadce0;" alt="Video thumbnail">
+      </div>
+
+      <div style="margin-bottom:8px;">
+        <a id="videoSourceLink" href="#" target="_blank" style="color:#1a73e8; text-decoration:none; font-size:0.85rem;">View original video →</a>
+      </div>
+
+      <div style="font-size:0.82rem; color:#5f6368; margin-bottom:8px;">
+        <strong>Asset Type:</strong> Arcade AI Video
+      </div>
+
+      <div style="font-size:0.82rem; color:#5f6368; margin-bottom:8px;">
+        <strong>Actual duration:</strong> <span id="videoSourceDuration"></span>
+      </div>
+
+      <div id="videoCreatedContainer" style="font-size:0.82rem; color:#5f6368; margin-bottom:12px; display:none;">
+        <strong>Created:</strong> <span id="videoSourceCreated"></span>
+      </div>
+
+      <div id="videoAvailabilityStatus" style="margin-bottom:12px;">
+        <div id="mp4Available" style="display:none; font-size:0.82rem; color:#137333;">
+          ✓ Video available for AI analysis
+        </div>
+        <div id="mp4Unavailable" style="display:none; font-size:0.82rem; color:#c5221f;">
+          ✗ MP4 export not available - cannot analyze video
+        </div>
+      </div>
+
+      <label for="additionalContext" style="font-size:0.85rem; color:#3c4043; font-weight:500; margin-bottom:6px; display:block;">Additional Context (Optional)</label>
+      <textarea id="additionalContext" placeholder="Any additional context to help AI understand this video..." style="width:100%; min-height:60px; padding:8px; font-size:0.85rem; border:1px solid #dadce0; border-radius:4px; font-family:inherit; resize:vertical;"></textarea>
+      <div style="font-size:0.75rem; color:#5f6368; margin-top:4px;">
+        This optional information will be included in the AI analysis prompt.
+      </div>
+
+      <div style="margin-top:12px; padding:10px; background:#f8f9fa; border:1px solid #dadce0; border-radius:4px; font-size:0.82rem; color:#3c4043;">
+        <strong>Generate Draft</strong> will analyze the video content to suggest metadata.
+      </div>
+    </div>
+
+    <div id="stepTextContainer">
+      <label class="arcade-only">Extracted Step Text</label>
+      <label class="yt-only">YouTube Description</label>
+      <div class="helper yt-only">This is the description pulled from YouTube. AI-generated metadata is based on the video's YouTube source metadata (title, description, tags) — not an analysis of the actual video or its transcript.</div>
+      <textarea id="stepTexts"></textarea>
+    </div>
     
     <textarea id="bodyText" style="display:none;"></textarea>
 
@@ -486,10 +575,17 @@
   <div id="formSection" class="card no-left-border" style="display:none;">
     <h2>3. Review and submit</h2>
 
-    <div style="background:#e8f0fe; border:1px solid #a8c7fa; border-radius:8px; padding:14px 18px; margin:0 0 16px 0;">
-      <div style="font-size:0.82rem; font-weight:600; color:#1a73e8; margin-bottom:6px;">AI-generated draft</div>
-      <div style="font-size:0.82rem; color:#3c4043; line-height:1.5;">
-        <strong style="color:#1a73e8;">Always review AI generated content prior to use.</strong> The fields below were generated by Gemini AI based on your demo content. Review each field carefully, edit values as needed, and ensure accuracy before submitting.
+    <div id="draftGeneratedNotice" style="background:#f8f9fa; border:1px solid #dadce0; border-radius:8px; padding:14px 18px; margin:0 0 16px 0;">
+      <div style="font-size:0.82rem; font-weight:600; color:#3c4043; margin-bottom:6px;">AI-generated draft</div>
+      <div style="font-size:0.82rem; color:#5f6368; line-height:1.5;">
+        <strong style="color:#3c4043;">Review all AI-generated fields before submitting.</strong> The fields below were generated by Gemini AI. Review each carefully and edit as needed.
+      </div>
+    </div>
+
+    <div id="manualEntryNotice" style="display:none; background:#fff7ed; border:1px solid #f0d9b5; border-left:4px solid #b45309; border-radius:8px; padding:14px 18px; margin:0 0 16px 0;">
+      <div style="font-size:0.82rem; font-weight:600; color:#3c4043; margin-bottom:6px;">Manual metadata entry</div>
+      <div style="font-size:0.82rem; color:#5f6368; line-height:1.5;">
+        <strong style="color:#3c4043;">Automatic drafting was unavailable.</strong> Complete all required fields below manually before submitting. The asset type and any available source details have been preserved.
       </div>
     </div>
 
@@ -498,7 +594,7 @@
       <details style="font-size:0.82rem; color:#5f6368;">
         <summary style="cursor:pointer; list-style:none; user-select:none; display:inline;">
           <span id="confidenceSummary"></span>
-          <span style="color:#5f6368; margin-left:4px;">· How AI generated this draft ›</span>
+          <span style="color:#5f6368; margin-left:4px;">· Details ›</span>
         </summary>
         <div style="margin-top:12px; padding:12px; background:#f8f9fa; border-radius:6px; border:1px solid #e8eaed;">
           <label style="display:block; font-size:0.8rem; font-weight:500; color:#5f6368; margin-bottom:6px;">Model and prompt version</label>
@@ -523,7 +619,7 @@
 
     <div class="row">
       <div>
-        <label>Content type <span class="required-note">*</span></label>
+        <label>Content type <span class="required-note arcade-only">*</span></label>
         <select id="contentType"></select>
         <input id="contentTypeOther" placeholder="Explain other content type" style="display:none;">
         <div class="helper">
@@ -531,8 +627,18 @@
         </div>
       </div>
 
-      <div class="yt-hide">
-        <label>Language(s) <span class="required-note">*</span></label>
+      <div>
+        <label>Journey stage <span class="required-note">*</span></label>
+        <select id="journeyStage"></select>
+        <div class="helper">
+          Discover: product intros and feature highlights. Learn: how-to guides and best practices. Evaluate: POCs and decision-making content.
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Language(s) <span class="required-note arcade-only">*</span></label>
         <select id="language" multiple></select>
         <input id="languageOther" placeholder="Enter other language(s)" style="display:none;">
         <div class="helper">Hold Cmd (Mac) or Ctrl (Windows) to select multiple.</div>
@@ -540,8 +646,58 @@
       </div>
     </div>
 
-    <label>Estimated duration</label>
+    <label for="duration">Estimated duration</label>
     <input id="duration" placeholder="e.g., 3 minutes">
+
+    <!-- YouTube-specific fields -->
+    <div class="yt-only" style="display:none;">
+      <!-- Read-only source information summary -->
+      <div id="youtubeSourceInfo" class="yt-only" style="display:none; background:#f8f9fa; border:1px solid #dadce0; border-radius:6px; padding:12px 16px; margin-bottom:16px; font-size:0.85rem;">
+        <div style="font-weight:600; margin-bottom:6px; color:#3c4043;">Source Information</div>
+        <div id="youtubeSourceInfoContent" style="color:#5f6368; line-height:1.6;"></div>
+      </div>
+
+      <!-- Hidden fields for backend-managed metadata -->
+      <input type="hidden" id="youtubePublishedAt">
+      <input type="hidden" id="youtubeAccessClassification">
+      <input type="hidden" id="youtubeDuration">
+      <input type="hidden" id="youtubePublishedQuarter">
+      <input type="hidden" id="youtubeVideoId">
+      <input type="hidden" id="youtubeChannelId">
+
+      <div class="row">
+        <div>
+          <label>Video Format <span class="required-note">*</span></label>
+          <select id="youtubeFormat"></select>
+          <div class="helper">Auto-detected from YouTube. Correct if needed.</div>
+        </div>
+
+        <div>
+          <label>YouTube Channel <span class="required-note">*</span></label>
+          <input id="youtubeChannel">
+          <div class="helper" id="youtubeChannelHelper" style="display:none; color:#5f6368; font-size:0.82rem; margin-top:4px;">Auto-populated from YouTube API when available</div>
+        </div>
+      </div>
+
+      <label>YouTube Series (optional)</label>
+      <input id="youtubeSeries" placeholder="e.g., Red Hat OpenShift Deep Dives">
+      <div class="helper">If this video is part of a series or playlist, name it here.</div>
+
+      <div id="youtubeLivestreamFields" style="display:none;">
+        <label>Livestream Event Name</label>
+        <input id="youtubeLivestreamEvent" placeholder="e.g., Red Hat Summit 2026">
+
+        <label>Speakers</label>
+        <input id="youtubeSpeakers" placeholder="e.g., Jane Doe, John Smith">
+
+        <label>Live Event Date</label>
+        <input id="youtubeLiveDate" type="date">
+      </div>
+
+      <label class="yt-only">Caption Details (optional)</label>
+      <textarea id="youtubeLanguageCaptions" class="yt-only" placeholder="e.g., Spanish and German subtitles available" style="min-height:60px;"></textarea>
+      <div class="helper yt-only">Optional: Note any subtitle/caption languages beyond the primary language selected above.</div>
+    </div>
 
     <label>Primary product featured? <span class="required-note">*</span></label>
     <select id="primaryProduct"></select>
@@ -553,13 +709,13 @@
     <div class="helper">Hold Cmd (Mac) or Ctrl (Windows) to select multiple.</div>
     <button type="button" class="secondary" onclick="clearMultiSelect('otherProducts', 'otherProductsOther')">Clear</button>
 
-    <label class="yt-hide">Primary Topic <span class="required-note">*</span></label>
-    <select id="primaryTopic" class="yt-hide"></select>
+    <label>Primary Topic <span class="required-note arcade-only">*</span></label>
+    <select id="primaryTopic"></select>
 
-    <label class="yt-hide">Optional: Other related topics?</label>
-    <select id="otherTopics" class="yt-hide" multiple></select>
-    <div class="helper yt-hide">Hold Cmd (Mac) or Ctrl (Windows) to select multiple.</div>
-    <button type="button" class="secondary yt-hide" onclick="clearMultiSelect('otherTopics')">Clear</button>
+    <label>Optional: Other related topics?</label>
+    <select id="otherTopics" multiple></select>
+    <div class="helper">Hold Cmd (Mac) or Ctrl (Windows) to select multiple.</div>
+    <button type="button" class="secondary" onclick="clearMultiSelect('otherTopics')">Clear</button>
 </div>
 
 <!-- ===== AUDIENCE ===== -->
@@ -581,6 +737,12 @@
 
     <label>Related Marketing Program? <span class="required-note">*</span></label>
     <select id="marketingProgram"></select>
+
+    <div id="taxonomyMappingNoteRow" style="display:none; margin-top:12px;">
+      <label>Taxonomy mapping note <span class="required-note">*</span></label>
+      <textarea id="taxonomyMappingNotes" placeholder="Explain which field needs mapping and why (e.g., 'TDP: This demo covers multi-cloud orchestration, which doesn't clearly map to existing TDPs')" style="min-height:60px;"></textarea>
+      <div class="helper">Required when "Needs mapping" is selected for TDP, Sales Tactic, or Marketing Program.</div>
+    </div>
 </div>
 
 <!-- ===== PUBLISHING ===== -->
@@ -613,27 +775,25 @@
       </div>
     </div>
 
-    <div class="yt-hide">
-    <label>SEO description <span class="required-note">*</span></label>
+    <label>SEO description <span class="required-note arcade-only">*</span></label>
     <textarea id="descriptionForSeo" oninput="updateWordCounts()" placeholder="Short description for search results"></textarea>
     <div id="descriptionForSeoCount" class="word-count"></div>
 
-    <label>SEO keywords <span class="required-note">*</span></label>
+    <label>SEO keywords <span class="required-note arcade-only">*</span></label>
     <textarea id="seoKeywords" placeholder="e.g., ansible automation, openshift virtualization"></textarea>
-    </div>
 
-    <label>Call-to-action links <span class="required-note">*</span></label>
+    <label>Call-to-action links <span class="required-note arcade-only">*</span></label>
     <div class="helper">
-      AI suggests 3 links from the approved catalog. Edit if needed.
+      <span class="arcade-only">Provide 1-3 next-step links.</span><span class="yt-only">Optional: Provide 0-3 next-step links.</span> AI suggests 3 from the approved catalog. Edit as needed.
     </div>
 
-    <label>Link 1 <span class="required-note">*</span></label>
+    <label>Link 1 <span class="required-note arcade-only">*</span></label>
     <input id="ctaLink1" placeholder="https://...">
 
-    <label>Link 2 <span class="required-note">*</span></label>
+    <label>Link 2</label>
     <input id="ctaLink2" placeholder="https://...">
 
-    <label>Link 3 <span class="required-note">*</span></label>
+    <label>Link 3</label>
     <input id="ctaLink3" placeholder="https://...">
 
     <div class="yt-hide">
@@ -667,9 +827,12 @@
     <select id="creatorTeams"></select>
     <input id="creatorTeamOther" placeholder="Team name not in the list" style="display:none;">
 
-    <label>What quarter was this content created in? <span class="required-note">*</span></label>
-    <select id="quarter"></select>
-    <input id="quarterOther" placeholder="e.g., CY26Q3" style="display:none;">
+    <!-- Arcade only: YouTube published quarter is backend-managed and shown under Source Information -->
+    <div class="arcade-only">
+      <label>What quarter was this content created in? <span class="required-note">*</span></label>
+      <select id="quarter"></select>
+      <input id="quarterOther" placeholder="e.g., CY26Q3" style="display:none;">
+    </div>
 
     <div class="yt-hide">
     <div class="checkbox-row">
@@ -866,6 +1029,7 @@
 
       populateSelect('creatorTeams', options.creatorTeams);
       populateSelect('contentType', options.contentTypes);
+      populateSelect('journeyStage', options.journeyStages);
       populateSelect('quarter', options.quarters);
       populateSelect('language', options.languages, false);
       populateSelect('vertical', options.verticals);
@@ -877,6 +1041,12 @@
       populateSelect('tdp', options.tdps);
       populateSelect('salesTactic', options.salesTactics);
       populateSelect('marketingProgram', options.marketingPrograms);
+      populateSelect('youtubeFormat', options.youtubeFormats, false);
+      populateSelect('youtubeAccessClassification', options.youtubeAccessClassifications);
+
+      // Set default values
+      setSelectValue('vertical', 'No, it is applicable to multiple verticals');
+      setSelectValue('event', 'No');
 
       document.getElementById('creatorTeams').addEventListener('change', toggleOtherFields);
       document.getElementById('contentType').addEventListener('change', toggleOtherFields);
@@ -885,16 +1055,50 @@
       document.getElementById('primaryProduct').addEventListener('change', toggleOtherFields);
       document.getElementById('otherProducts').addEventListener('change', toggleOtherFields);
       document.getElementById('event').addEventListener('change', toggleOtherFields);
+      document.getElementById('tdp').addEventListener('change', toggleTaxonomyMappingNotes);
+      document.getElementById('salesTactic').addEventListener('change', toggleTaxonomyMappingNotes);
+      document.getElementById('marketingProgram').addEventListener('change', toggleTaxonomyMappingNotes);
+      document.getElementById('youtubeFormat').addEventListener('change', toggleYouTubeLivestreamFields);
+    }
+
+    function toggleTaxonomyMappingNotes() {
+      const tdp = document.getElementById('tdp').value;
+      const salesTactic = document.getElementById('salesTactic').value;
+      const marketingProgram = document.getElementById('marketingProgram').value;
+
+      const needsMapping = tdp === 'Needs mapping' || salesTactic === 'Needs mapping' || marketingProgram === 'Needs mapping';
+      document.getElementById('taxonomyMappingNoteRow').style.display = needsMapping ? 'block' : 'none';
     }
 
     function applyYouTubeFormMode(isYt) {
       document.querySelectorAll('.yt-hide').forEach(function(el) {
         el.style.display = isYt ? 'none' : '';
       });
-      if (isYt) {
-        document.getElementById('primaryTopic').value = '';
-        clearMultiSelect('otherTopics');
+
+      // Update Duration label and readonly state
+      const durationLabel = document.querySelector('label[for="duration"]') ||
+                           Array.from(document.querySelectorAll('label')).find(l =>
+                             l.textContent.toLowerCase().includes('duration'));
+      if (durationLabel) {
+        const isArcadeVideo = window._isArcadeVideo;
+        durationLabel.textContent = (isYt || isArcadeVideo) ? 'Actual duration' : 'Estimated duration';
       }
+
+      // Quarter: set readonly for YouTube (auto-derived from source), editable for Arcade
+      const quarterField = document.getElementById('quarter');
+      if (quarterField) {
+        quarterField.disabled = isYt;
+        if (isYt) {
+          quarterField.style.backgroundColor = '#f1f3f4';
+          quarterField.style.cursor = 'not-allowed';
+        } else {
+          quarterField.style.backgroundColor = '';
+          quarterField.style.cursor = '';
+        }
+      }
+
+      // Do NOT clear Primary Topic or Related Topics - they are optional for YouTube
+      // and may have AI-generated values
     }
 
     function toggleDistributionChannel(clickedId) {
@@ -951,6 +1155,49 @@
         document.getElementById('event').value === 'Other' ? 'block' : 'none';
     }
 
+    function toggleYouTubeFields(isYouTube) {
+      if (isYouTube) {
+        document.body.classList.add('youtube-mode');
+        // Remove inline display:none from yt-only sections
+        const ytOnlyElements = document.querySelectorAll('.yt-only');
+        ytOnlyElements.forEach(function(el) {
+          el.style.display = '';
+        });
+      } else {
+        document.body.classList.remove('youtube-mode');
+      }
+
+      const ytHideElements = document.querySelectorAll('.yt-hide');
+      ytHideElements.forEach(function(el) {
+        el.style.display = isYouTube ? 'none' : '';
+      });
+    }
+
+    function toggleArcadeVideoFields(isArcadeVideo) {
+      // Arcade AI Videos keep all Interactive Demo requirements
+      // Duration becomes read-only when available, but all quality confirmations remain
+      // No hiding of fields - Arcade Videos have same requirements as Interactive Demos
+    }
+
+    function formatDuration_(seconds) {
+      if (!seconds || seconds === 0) return '';
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      if (mins === 0) return secs + ' seconds';
+      if (secs === 0) return mins + ' minute' + (mins !== 1 ? 's' : '');
+      return mins + ':' + (secs < 10 ? '0' : '') + secs;
+    }
+
+    function toggleYouTubeLivestreamFields() {
+      const formatField = document.getElementById('youtubeFormat');
+      const livestreamFields = document.getElementById('youtubeLivestreamFields');
+
+      if (!formatField || !livestreamFields) return;
+
+      const isLivestream = formatField.value === 'Livestream';
+      livestreamFields.style.display = isLivestream ? 'block' : 'none';
+    }
+
     function getCurrentQuarter() {
       const now = new Date();
       const year = now.getFullYear().toString().slice(-2);
@@ -980,10 +1227,20 @@
   const text = textarea.value;
   const count = countWords(text);
 
-  if (hasTourHighlights && text.indexOf('\n\nThe tour highlights:\n') !== -1) {
-    const paragraphOnly = text.split('\n\nThe tour highlights:\n')[0];
+  const tourLabel = '\n\nThe tour highlights:\n';
+  const videoLabel = '\n\nThe video covers:\n';
+
+  if (hasTourHighlights && (text.indexOf(tourLabel) !== -1 || text.indexOf(videoLabel) !== -1)) {
+    const separator = text.indexOf(tourLabel) !== -1 ? tourLabel : videoLabel;
+    const paragraphOnly = text.split(separator)[0];
     const paragraphCount = countWords(paragraphOnly);
-    el.textContent = paragraphCount + ' words in description + tour highlights appended. Suggested: ' + minWords + '-' + maxWords + ' words for description.';
+    // For YouTube, the appended section summarizes key points drawn from the
+    // YouTube source metadata (not an analysis of the video/transcript), so the
+    // wording stays consistent with the "YouTube Description" source distinction.
+    const labelText = separator === videoLabel
+      ? (window._isYouTube ? 'key points' : 'video coverage')
+      : 'tour highlights';
+    el.textContent = paragraphCount + ' words in description + ' + labelText + ' appended. Suggested: ' + minWords + '-' + maxWords + ' words for description.';
   } else {
     el.textContent = count + ' words. Suggested: ' + minWords + '-' + maxWords + ' words.';
   }
@@ -997,8 +1254,8 @@
 
       const trackableFields = [
         'demoTitle', 'descriptionWithoutGid', 'descriptionForSeo', 'seoKeywords',
-        'contentType', 'primaryProduct', 'otherProducts', 'vertical', 'event',
-        'tdp', 'salesTactic', 'marketingProgram', 'ctaLink1', 'ctaLink2', 'ctaLink3',
+        'contentType', 'journeyStage', 'primaryProduct', 'otherProducts', 'vertical', 'event',
+        'tdp', 'salesTactic', 'marketingProgram', 'taxonomyMappingNotes', 'ctaLink1', 'ctaLink2', 'ctaLink3',
         'language', 'duration', 'group'
       ];
 
@@ -1014,7 +1271,7 @@
       const arcadeUrl = document.getElementById('arcadeUrl').value.trim();
       const arcadeId = document.getElementById('arcadeId').value.trim();
 
-      return {
+      const base = {
         arcadeId,
         sourceUrl: arcadeUrl,
         shareUrl: document.getElementById('creationLink').value.trim(),
@@ -1032,6 +1289,31 @@
         warnings: currentExtractedGuide?.warnings || [],
         isYouTube: currentExtractedGuide?.isYouTube || false
       };
+
+      // Preserve YouTube source metadata
+      if (currentExtractedGuide?.isYouTube) {
+        base.youtubeChannel = currentExtractedGuide.youtubeChannel;
+        base.youtubeChannelId = currentExtractedGuide.youtubeChannelId;
+        base.youtubeDuration = currentExtractedGuide.youtubeDuration;
+        base.youtubePublishedAt = currentExtractedGuide.youtubePublishedAt;
+        base.youtubePublishedQuarter = currentExtractedGuide.youtubePublishedQuarter;
+        base.youtubeFormat = currentExtractedGuide.youtubeFormat;
+        base.youtubeLiveStatus = currentExtractedGuide.youtubeLiveStatus;
+        base.youtubeThumbnailUrl = currentExtractedGuide.youtubeThumbnailUrl;
+        base.youtubeAccessClassification = currentExtractedGuide.youtubeAccessClassification;
+        base.youtubeSeriesInferred = currentExtractedGuide.youtubeSeriesInferred;
+        base.youtubeLiveDate = currentExtractedGuide.youtubeLiveDate;
+        base.youtubeDefaultLanguage = currentExtractedGuide.youtubeDefaultLanguage;
+      }
+
+      // Preserve Arcade AI Video source metadata
+      if (currentExtractedGuide?.isArcadeVideo) {
+        base.isArcadeVideo = true;
+        base.arcadeVideoDuration = currentExtractedGuide.arcadeVideoDuration;
+        base.arcadeVideoMp4Url = currentExtractedGuide.arcadeVideoMp4Url;
+      }
+
+      return base;
     }
 
     function collectFormData() {
@@ -1047,8 +1329,13 @@
         demoTitle: document.getElementById('demoTitle').value.trim(),
         creationLink: document.getElementById('creationLink').value.trim(),
 
+        assetType: document.getElementById('assetType').value,
+        aiVideoSubtype: document.getElementById('aiVideoSubtype').value,
+
         contentType: document.getElementById('contentType').value,
         contentTypeOther: document.getElementById('contentTypeOther').value.trim(),
+
+        journeyStage: document.getElementById('journeyStage').value,
 
         quarter: document.getElementById('quarter').value,
         quarterOther: document.getElementById('quarterOther').value.trim(),
@@ -1077,14 +1364,15 @@
         otherProducts: getMultiSelectValues('otherProducts'),
         otherProductsOther: document.getElementById('otherProductsOther').value.trim(),
 
-        primaryTopic: window._isYouTube ? '' : document.getElementById('primaryTopic').value,
-        otherTopics: window._isYouTube ? [] : getMultiSelectValues('otherTopics'),
+        primaryTopic: document.getElementById('primaryTopic').value,
+        otherTopics: getMultiSelectValues('otherTopics'),
 
         tdp: document.getElementById('tdp').value,
         salesTactic: document.getElementById('salesTactic').value,
         marketingProgram: document.getElementById('marketingProgram').value,
-        syntheticVoice: document.getElementById('syntheticVoice').checked ? 'No' : 'Yes',
-        translation: document.getElementById('translation').checked ? 'No' : 'Yes',
+        taxonomyMappingNotes: document.getElementById('taxonomyMappingNotes').value.trim(),
+        syntheticVoice: window._isYouTube ? '' : (document.getElementById('syntheticVoice').checked ? 'No' : 'Yes'),
+        translation: window._isYouTube ? '' : (document.getElementById('translation').checked ? 'No' : 'Yes'),
         mobileFriendly: document.getElementById('requirementsConfirmed').checked ? 'Yes' : 'No',
         group: document.getElementById('group').value.trim(),
         duration: document.getElementById('duration').value.trim(),
@@ -1097,7 +1385,24 @@
         ].filter(Boolean),
         requirementsConfirmed: document.getElementById('requirementsConfirmed').checked,
         aiConfidenceNotes: document.getElementById('aiConfidenceNotes').value.trim(),
-        aiFieldsNeedingConfirmation: ''
+        aiFieldsNeedingConfirmation: '',
+
+        // YouTube creator-editable fields
+        youtubeFormat: window._isYouTube ? (document.getElementById('youtubeFormat').value || 'Video') : '',
+        youtubeChannel: window._isYouTube ? document.getElementById('youtubeChannel').value.trim() : '',
+        youtubeSeries: window._isYouTube ? document.getElementById('youtubeSeries').value.trim() : '',
+        youtubeLanguageCaptions: window._isYouTube ? document.getElementById('youtubeLanguageCaptions').value.trim() : '',
+        youtubeLivestreamEvent: window._isYouTube && document.getElementById('youtubeFormat').value === 'Livestream' ? document.getElementById('youtubeLivestreamEvent').value.trim() : '',
+        youtubeSpeakers: window._isYouTube && document.getElementById('youtubeFormat').value === 'Livestream' ? document.getElementById('youtubeSpeakers').value.trim() : '',
+        youtubeLiveDate: window._isYouTube && document.getElementById('youtubeFormat').value === 'Livestream' ? document.getElementById('youtubeLiveDate').value.trim() : '',
+
+        // YouTube backend-managed metadata (from hidden fields)
+        youtubePublishedAt: window._isYouTube ? document.getElementById('youtubePublishedAt').value : '',
+        youtubeDuration: window._isYouTube ? document.getElementById('youtubeDuration').value : '',
+        youtubeAccessClassification: window._isYouTube ? document.getElementById('youtubeAccessClassification').value : '',
+        youtubePublishedQuarter: window._isYouTube ? document.getElementById('youtubePublishedQuarter').value : '',
+        youtubeVideoId: window._isYouTube ? document.getElementById('youtubeVideoId').value : '',
+        youtubeChannelId: window._isYouTube ? document.getElementById('youtubeChannelId').value : ''
       };
     }
 
@@ -1116,29 +1421,42 @@
       if (!form.demoTitle) missing.push('Final Demo Title');
       if (!form.creationLink) missing.push('Creation Link');
 
-      if (!form.contentType) missing.push('Asset Type');
+      // Content Type required for Arcade, optional for YouTube
+      if (!window._isYouTube && !form.contentType) missing.push('Content Type');
       if (form.contentType === 'Other' && !form.contentTypeOther) {
-        missing.push('Other Asset Type explanation');
+        missing.push('Other Content Type explanation');
       }
 
-      if (!form.quarter) missing.push('Quarter');
+      if (!form.journeyStage) missing.push('Journey Stage');
+
+      // Quarter required for Arcade, optional for YouTube (auto-derived or blank)
+      if (!window._isYouTube && !form.quarter) missing.push('Quarter');
       if (form.quarter === 'Other' && !form.quarterOther) {
         missing.push('Other Quarter');
       }
 
       if (!form.descriptionWithoutGid) missing.push('Description');
-      if (!window._isYouTube) {
-        if (!form.descriptionForSeo) missing.push('Description for SEO');
-        if (!form.language.length) missing.push('Language');
-        if (form.language.includes('Other') && !form.languageOther) {
-          missing.push('Other Language');
-        }
-        if (!form.seoKeywords) missing.push('Keywords for SEO');
+
+      // Language required for Arcade, optional for YouTube
+      if (!window._isYouTube && !form.language.length) missing.push('Language');
+      if (form.language.includes('Other') && !form.languageOther) {
+        missing.push('Other Language');
       }
 
-      if (!form.ctaLinks || form.ctaLinks.length < 3) {
-        missing.push('3 CTA links');
+      // SEO fields and CTA links required for Arcade, optional for YouTube
+      if (!window._isYouTube) {
+        if (!form.descriptionForSeo) missing.push('Description for SEO');
+        if (!form.seoKeywords) missing.push('Keywords for SEO');
+        if (!form.ctaLinks || form.ctaLinks.length < 1) {
+          missing.push('At least 1 CTA link');
+        }
       }
+
+      // CTA links: 1-3 required for Arcade, 0-3 optional for YouTube
+      if (form.ctaLinks && form.ctaLinks.length > 3) {
+        missing.push('Maximum 3 CTA links');
+      }
+
       if (!form.vertical) missing.push('Vertical');
       if (!form.event) missing.push('Event / Project');
 
@@ -1155,13 +1473,26 @@
         missing.push('Other Related Products');
       }
 
+      // Primary Topic required for Arcade, optional for YouTube
       if (!window._isYouTube && !form.primaryTopic) missing.push('Primary Topic');
 
       if (!form.tdp) missing.push('Technology Decision Point');
       if (!form.salesTactic) missing.push('Sales Tactic');
       if (!form.marketingProgram) missing.push('Marketing Program');
+
+      const needsMapping = form.tdp === 'Needs mapping' || form.salesTactic === 'Needs mapping' || form.marketingProgram === 'Needs mapping';
+      if (needsMapping && !form.taxonomyMappingNotes) {
+        missing.push('Taxonomy mapping note (required when "Needs mapping" is selected)');
+      }
       if (!form.distributionChannels || form.distributionChannels.length === 0) missing.push('Where to include this content');
       if (!window._isYouTube && !form.requirementsConfirmed) missing.push('Requirements confirmation checkbox');
+
+      // YouTube-specific validation
+      if (window._isYouTube) {
+        if (!form.youtubeFormat) missing.push('Video Format');
+        if (!form.youtubeChannel) missing.push('YouTube Channel');
+        // Publish Date is backend-managed, not user-entered
+      }
 
       return { missing, warnings };
     }
@@ -1197,6 +1528,136 @@ function setGuideSuccessStatus(id, guideUrl, warnings) {
 }
 
 let isExtracting = false;
+
+function resetAssetSpecificFields() {
+  // Reset source URL check - if URL changed, clear everything except creator identity
+  const previousUrl = currentExtractedGuide?.sourceUrl || '';
+  const newUrl = document.getElementById('arcadeUrl').value.trim();
+
+  if (previousUrl && previousUrl !== newUrl) {
+    // Clear AI draft state
+    currentDraft = null;
+    aiDraftGenerated = false;
+
+    // Clear asset type (will be set during extraction)
+    document.getElementById('assetType').value = 'Interactive Demo';
+    document.getElementById('aiVideoSubtype').value = 'NA';
+
+    // Clear Arcade Video specific UI and state
+    if (document.getElementById('additionalContext')) {
+      document.getElementById('additionalContext').value = '';
+    }
+    if (document.getElementById('arcadeVideoSourceInfo')) {
+      document.getElementById('arcadeVideoSourceInfo').style.display = 'none';
+    }
+    if (document.getElementById('videoThumbnail')) {
+      document.getElementById('videoThumbnail').src = '';
+      document.getElementById('videoThumbnailContainer').style.display = 'none';
+    }
+    if (document.getElementById('videoSourceCreated')) {
+      document.getElementById('videoSourceCreated').textContent = '';
+      document.getElementById('videoCreatedContainer').style.display = 'none';
+    }
+    if (document.getElementById('stepTextContainer')) {
+      document.getElementById('stepTextContainer').style.display = 'block';
+    }
+    window._isArcadeVideo = false;
+    window._isYouTube = false;
+
+    // Clear form fields except creator identity (email, name, team)
+    document.getElementById('demoTitle').value = '';
+    document.getElementById('descriptionWithoutGid').value = '';
+    document.getElementById('descriptionForSeo').value = '';
+    document.getElementById('seoKeywords').value = '';
+    document.getElementById('duration').value = '';
+
+    // Clear taxonomy and content fields
+    setSelectValue('contentType', '');
+    setSelectValue('journeyStage', '');
+    setSelectValue('primaryProduct', '');
+    setMultiSelectValues('otherProducts', []);
+    setSelectValue('primaryTopic', '');
+    setMultiSelectValues('otherTopics', []);
+    setSelectValue('tdp', '');
+    setSelectValue('salesTactic', '');
+    setSelectValue('marketingProgram', '');
+    document.getElementById('taxonomyMappingNotes').value = '';
+
+    // Clear language - will be set from API or AI for new asset
+    setMultiSelectValues('language', []);
+
+    // Clear publishing selections
+    document.getElementById('distInteractHub').checked = false;
+    document.getElementById('distPublicSite').checked = false;
+    document.getElementById('distEventCampaigns').checked = false;
+    document.getElementById('distNone').checked = false;
+    document.getElementById('distEventDetail').value = '';
+
+    // Clear CTA links
+    document.getElementById('ctaLink1').value = '';
+    document.getElementById('ctaLink2').value = '';
+    document.getElementById('ctaLink3').value = '';
+
+    // Clear YouTube-specific fields
+    document.getElementById('youtubeChannel').value = '';
+    document.getElementById('youtubeFormat').value = 'Video';
+    document.getElementById('youtubeSeries').value = '';
+    document.getElementById('youtubeLanguageCaptions').value = '';
+    document.getElementById('youtubeLivestreamEvent').value = '';
+    document.getElementById('youtubeSpeakers').value = '';
+    document.getElementById('youtubeLiveDate').value = '';
+
+    // Clear hidden YouTube metadata
+    document.getElementById('youtubePublishedAt').value = '';
+    document.getElementById('youtubeAccessClassification').value = '';
+    document.getElementById('youtubeDuration').value = '';
+    document.getElementById('youtubePublishedQuarter').value = '';
+    document.getElementById('youtubeVideoId').value = '';
+    document.getElementById('youtubeChannelId').value = '';
+
+    // Clear confidence indicators
+    clearConfidenceMarks();
+    document.getElementById('aiConfidenceNotes').value = '';
+
+    // Hide AI draft feedback section
+    document.getElementById('aiDraftFeedbackSection').style.display = 'none';
+  }
+}
+
+// Swap the AI-generated draft banner for the manual-entry notice (failure path)
+function showManualEntryNotice() {
+  const aiNotice = document.getElementById('draftGeneratedNotice');
+  if (aiNotice) aiNotice.style.display = 'none';
+  const manualNotice = document.getElementById('manualEntryNotice');
+  if (manualNotice) manualNotice.style.display = 'block';
+}
+
+// Restore the AI-generated draft banner (successful generation path)
+function showAiDraftNotice() {
+  const manualNotice = document.getElementById('manualEntryNotice');
+  if (manualNotice) manualNotice.style.display = 'none';
+  const aiNotice = document.getElementById('draftGeneratedNotice');
+  if (aiNotice) aiNotice.style.display = 'block';
+}
+
+// Clear stale AI draft and confidence state before manual completion
+function clearAiDraftState() {
+  window._videoAnalysisPerformed = false;
+  aiDraftGenerated = false;
+  if (typeof clearConfidenceMarks === 'function') clearConfidenceMarks();
+  const confNotes = document.getElementById('aiConfidenceNotes');
+  if (confNotes) confNotes.value = '';
+  const confRow = document.getElementById('confidenceRow');
+  if (confRow) confRow.style.display = 'none';
+  const aiFeedback = document.getElementById('aiDraftFeedbackSection');
+  if (aiFeedback) aiFeedback.style.display = 'none';
+  // Clear stale AI metadata so it is not persisted on manual submission.
+  currentAiMeta = { modelUsed: '', promptVersion: '', generatedAt: '' };
+  currentDraft = null;
+  const modelInfo = document.getElementById('aiModelInfo');
+  if (modelInfo) modelInfo.value = '';
+}
+
 async function extractGuide() {
   if (isExtracting) return;
   const arcadeUrl = document.getElementById('arcadeUrl').value.trim();
@@ -1206,6 +1667,9 @@ async function extractGuide() {
     return;
   }
 
+  // Reset fields if switching to different asset
+  resetAssetSpecificFields();
+
   isExtracting = true;
   const extractBtn = document.getElementById('extractButton');
   if (extractBtn) { extractBtn.disabled = true; extractBtn.textContent = 'Extracting...'; }
@@ -1213,6 +1677,12 @@ async function extractGuide() {
 
   try {
     const data = await apiPost('/api/extract-guide', { arcadeUrl });
+
+    // Handle server-side extraction failures
+    if (data && data.success === false) {
+      throw new Error(data.error || 'Extraction failed');
+    }
+
     currentExtractedGuide = data.extractedGuide || {};
 
     document.getElementById('arcadeId').value =
@@ -1231,6 +1701,211 @@ async function extractGuide() {
 
     document.getElementById('bodyText').value =
       currentExtractedGuide.bodyText || '';
+
+    // Set asset type flags
+    window._isYouTube = currentExtractedGuide.isYouTube === true;
+    window._isArcadeVideo = currentExtractedGuide.isArcadeVideo === true;
+
+    // YouTube
+    if (window._isYouTube) {
+      // Populate channel - show helper if auto-populated
+      const channelField = document.getElementById('youtubeChannel');
+      const channelHelper = document.getElementById('youtubeChannelHelper');
+      if (currentExtractedGuide.youtubeChannel) {
+        channelField.value = currentExtractedGuide.youtubeChannel;
+        if (channelHelper) channelHelper.style.display = 'block';
+      } else {
+        channelField.value = '';
+        if (channelHelper) channelHelper.style.display = 'none';
+      }
+
+      // Populate publish date - show helper if auto-populated
+      const publishedField = document.getElementById('youtubePublishedAt');
+      const publishedHelper = document.getElementById('youtubePublishedAtHelper');
+      if (currentExtractedGuide.youtubePublishedAt) {
+        publishedField.value = currentExtractedGuide.youtubePublishedAt;
+        if (publishedHelper) publishedHelper.style.display = 'block';
+      } else {
+        publishedField.value = '';
+        if (publishedHelper) publishedHelper.style.display = 'none';
+      }
+
+      const formatField = document.getElementById('youtubeFormat');
+      if (formatField && currentExtractedGuide.youtubeFormat) {
+        formatField.value = currentExtractedGuide.youtubeFormat;
+      }
+
+      // Auto-populate duration from YouTube - leave blank if unavailable
+      const durationField = document.getElementById('duration');
+      if (currentExtractedGuide.youtubeDuration) {
+        durationField.value = currentExtractedGuide.youtubeDuration;
+      } else {
+        durationField.value = '';
+      }
+
+      // Auto-populate series if inferred
+      if (currentExtractedGuide.youtubeSeriesInferred) {
+        document.getElementById('youtubeSeries').value = currentExtractedGuide.youtubeSeriesInferred;
+      }
+
+      // Auto-populate access classification if available
+      if (currentExtractedGuide.youtubeAccessClassification) {
+        const accessField = document.getElementById('youtubeAccessClassification');
+        if (accessField) accessField.value = currentExtractedGuide.youtubeAccessClassification;
+      }
+
+      // Auto-populate livestream date if available
+      if (currentExtractedGuide.youtubeLiveDate) {
+        document.getElementById('youtubeLiveDate').value = currentExtractedGuide.youtubeLiveDate;
+      }
+
+      // Auto-populate published quarter if available - leave blank if unavailable
+      const quarterField = document.getElementById('quarter');
+      if (currentExtractedGuide.youtubePublishedQuarter) {
+        quarterField.value = currentExtractedGuide.youtubePublishedQuarter;
+      } else {
+        quarterField.value = '';
+      }
+
+      // Populate source info summary
+      const sourceInfoDiv = document.getElementById('youtubeSourceInfo');
+      const sourceInfoContent = document.getElementById('youtubeSourceInfoContent');
+      if (sourceInfoDiv && sourceInfoContent) {
+        let infoHtml = '';
+        if (currentExtractedGuide.youtubePublishedAt) {
+          infoHtml += '<div><strong>Published:</strong> ' + currentExtractedGuide.youtubePublishedAt + '</div>';
+        }
+        if (currentExtractedGuide.youtubeDuration) {
+          infoHtml += '<div><strong>Duration:</strong> ' + currentExtractedGuide.youtubeDuration + '</div>';
+        }
+        if (currentExtractedGuide.youtubeAccessClassification) {
+          infoHtml += '<div><strong>Access:</strong> ' + currentExtractedGuide.youtubeAccessClassification + '</div>';
+        }
+        if (currentExtractedGuide.youtubePublishedQuarter) {
+          infoHtml += '<div><strong>Quarter:</strong> ' + currentExtractedGuide.youtubePublishedQuarter + '</div>';
+        }
+        if (infoHtml) {
+          sourceInfoContent.innerHTML = infoHtml;
+          sourceInfoDiv.style.display = 'block';
+        }
+      }
+
+      // Store backend-managed metadata in hidden fields
+      document.getElementById('youtubePublishedAt').value = currentExtractedGuide.youtubePublishedAt || '';
+      document.getElementById('youtubeAccessClassification').value = currentExtractedGuide.youtubeAccessClassification || '';
+      document.getElementById('youtubeDuration').value = currentExtractedGuide.youtubeDuration || '';
+      document.getElementById('youtubePublishedQuarter').value = currentExtractedGuide.youtubePublishedQuarter || '';
+      document.getElementById('youtubeVideoId').value = currentExtractedGuide.arcadeId || '';
+      document.getElementById('youtubeChannelId').value = currentExtractedGuide.youtubeChannelId || '';
+
+      // Prefill Language from API metadata if available
+      if (currentExtractedGuide.youtubeDefaultLanguage) {
+        const lang = currentExtractedGuide.youtubeDefaultLanguage.toLowerCase();
+        const languageField = document.getElementById('language');
+        if (languageField) {
+          // Map common language codes to field options
+          const languageMap = {
+            'en': 'English',
+            'es': 'Spanish',
+            'pt': 'Portuguese',
+            'de': 'German',
+            'fr': 'French',
+            'ko': 'Korean',
+            'zh': 'Chinese'
+          };
+          const mappedLang = languageMap[lang] || languageMap[lang.substring(0, 2)];
+          if (mappedLang) {
+            Array.from(languageField.options).forEach(function(opt) {
+              opt.selected = opt.value === mappedLang;
+            });
+          }
+        }
+      }
+
+      // Show/hide livestream fields based on format
+      toggleYouTubeLivestreamFields();
+
+      // Default Destination Channels to Interact Hub for YouTube (unless already modified by creator)
+      if (!document.getElementById('distInteractHub').checked &&
+          !document.getElementById('distPublicSite').checked &&
+          !document.getElementById('distEventCampaigns').checked &&
+          !document.getElementById('distNone').checked) {
+        document.getElementById('distInteractHub').checked = true;
+      }
+
+      // Show YouTube fields, hide Arcade-only fields
+      toggleYouTubeFields(true);
+
+      // Hide video info, show step text
+      document.getElementById('arcadeVideoSourceInfo').style.display = 'none';
+      document.getElementById('stepTextContainer').style.display = 'block';
+    }
+    // Arcade AI Video
+    else if (window._isArcadeVideo) {
+      // Set Asset Type hidden fields
+      document.getElementById('assetType').value = 'AI Video';
+      document.getElementById('aiVideoSubtype').value = 'Arcade AI Video';
+
+      // Set duration from extraction (read-only)
+      const durationField = document.getElementById('duration');
+      if (currentExtractedGuide.arcadeVideoDuration) {
+        durationField.value = formatDuration_(currentExtractedGuide.arcadeVideoDuration);
+        durationField.readOnly = true;
+      } else {
+        durationField.value = '';
+        durationField.readOnly = false;
+      }
+
+      // Default Destination Channels to Interact Hub
+      if (!document.getElementById('distInteractHub').checked &&
+          !document.getElementById('distPublicSite').checked &&
+          !document.getElementById('distEventCampaigns').checked &&
+          !document.getElementById('distNone').checked) {
+        document.getElementById('distInteractHub').checked = true;
+      }
+
+      // Show Arcade Video source info
+      document.getElementById('arcadeVideoSourceInfo').style.display = 'block';
+      document.getElementById('stepTextContainer').style.display = 'none';
+
+      // Populate video source info
+      if (currentExtractedGuide.arcadeVideoThumbnailUrl) {
+        document.getElementById('videoThumbnail').src = currentExtractedGuide.arcadeVideoThumbnailUrl;
+        document.getElementById('videoThumbnailContainer').style.display = 'block';
+      }
+      document.getElementById('videoSourceLink').href = currentExtractedGuide.guideUrl || currentExtractedGuide.sourceUrl;
+      document.getElementById('videoSourceDuration').textContent = currentExtractedGuide.arcadeVideoDuration
+        ? formatDuration_(currentExtractedGuide.arcadeVideoDuration)
+        : 'Unknown';
+
+      if (currentExtractedGuide.arcadeVideoCreatedAt) {
+        document.getElementById('videoSourceCreated').textContent = currentExtractedGuide.arcadeVideoCreatedAt;
+        document.getElementById('videoCreatedContainer').style.display = 'block';
+      }
+
+      // Show MP4 availability status
+      if (currentExtractedGuide.arcadeVideoMp4Url) {
+        document.getElementById('mp4Available').style.display = 'block';
+        document.getElementById('mp4Unavailable').style.display = 'none';
+      } else {
+        document.getElementById('mp4Available').style.display = 'none';
+        document.getElementById('mp4Unavailable').style.display = 'block';
+      }
+
+      // Hide Arcade-specific requirements (synthetic voice, translation, mobile)
+      toggleArcadeVideoFields(true);
+    }
+    // Interactive Demo
+    else {
+      toggleYouTubeFields(false);
+      toggleArcadeVideoFields(false);
+      document.getElementById('assetType').value = 'Interactive Demo';
+      document.getElementById('aiVideoSubtype').value = 'NA';
+
+      // Show step text, hide video info
+      document.getElementById('arcadeVideoSourceInfo').style.display = 'none';
+      document.getElementById('stepTextContainer').style.display = 'block';
+    }
 
     document.getElementById('extractedCard').style.display = 'block';
 
@@ -1292,11 +1967,86 @@ async function extractGuide() {
       currentExtractedGuide.warnings || []
     );
   } catch (err) {
-    setStatus(
-      'extractStatus',
-      err && err.message ? err.message : String(err),
-      'error'
-    );
+    const errorMsg = err && err.message ? err.message : String(err);
+    setStatus('extractStatus', errorMsg, 'error');
+
+    // Manual fallback for YouTube when API extraction fails
+    const isYtUrl = /(?:youtube\.com|youtu\.be)/.test(arcadeUrl);
+    const isArcadeVideoUrl = /(?:interact\.redhat\.com|arcade\.software)\/share\/videos\//.test(arcadeUrl);
+
+    if (isYtUrl) {
+      // Enable manual YouTube entry mode
+      window._isYouTube = true;
+      currentExtractedGuide = {
+        isYouTube: true,
+        sourceUrl: arcadeUrl,
+        shareUrl: arcadeUrl,
+        title: '',
+        bodyText: '',
+        stepTexts: [],
+        warnings: ['YouTube API extraction failed. Please enter metadata manually.']
+      };
+
+      document.getElementById('creationLink').value = arcadeUrl;
+      document.getElementById('guideTitle').value = '';
+      document.getElementById('extractedCard').style.display = 'block';
+      toggleYouTubeFields(true);
+
+      setStatus('extractStatus',
+        'YouTube API extraction failed. The form below is ready for manual metadata entry. Click "Generate Draft" when you\'ve entered the basic information, or proceed directly to the form.',
+        'error');
+    } else if (isArcadeVideoUrl) {
+      // Enable manual Arcade AI Video entry mode
+      window._isArcadeVideo = true;
+      currentExtractedGuide = {
+        isArcadeVideo: true,
+        sourceUrl: arcadeUrl,
+        shareUrl: arcadeUrl,
+        guideUrl: arcadeUrl,
+        arcadeId: '',
+        title: '',
+        bodyText: '',
+        stepTexts: [],
+        arcadeVideoDuration: 0,
+        arcadeVideoMp4Url: '',
+        warnings: ['Arcade Video extraction failed. Please enter metadata manually.']
+      };
+
+      // Open form directly for manual entry
+      document.getElementById('creationLink').value = arcadeUrl;
+      document.getElementById('guideTitle').value = '';
+      document.getElementById('assetType').value = 'AI Video';
+      document.getElementById('aiVideoSubtype').value = 'Arcade AI Video';
+
+      // Show source info section with failure notice
+      document.getElementById('extractedCard').style.display = 'block';
+      document.getElementById('arcadeVideoSourceInfo').style.display = 'block';
+      document.getElementById('stepTextContainer').style.display = 'none';
+      document.getElementById('videoSourceLink').href = arcadeUrl;
+      document.getElementById('videoSourceDuration').textContent = 'Unknown';
+      document.getElementById('mp4Unavailable').style.display = 'block';
+      document.getElementById('mp4Available').style.display = 'none';
+
+      // Open form immediately
+      const formSection = document.getElementById('formSection');
+      if (formSection) {
+        formSection.style.display = 'block';
+      }
+
+      // Clear stale AI draft/confidence state and replace the AI banner
+      clearAiDraftState();
+      showManualEntryNotice();
+
+      toggleArcadeVideoFields(true);
+
+      // Validate required fields for manual completion
+      highlightEmptyRequired();
+      attachRequiredFieldListeners();
+
+      setStatus('extractStatus',
+        'Arcade Video extraction failed. The metadata form below is ready for manual entry. Complete all required fields.',
+        'error');
+    }
   } finally {
     isExtracting = false;
     const extractBtn = document.getElementById('extractButton');
@@ -1306,6 +2056,7 @@ async function extractGuide() {
 
 const FIELD_CONFIDENCE_MAP = {
   'demoTitle': 'demo_title',
+  'journeyStage': 'journey_stage_suggestion',
   'descriptionWithoutGid': 'description_without_gid',
   'descriptionForSeo': 'description_for_seo',
   'language': 'language_suggestions',
@@ -1329,7 +2080,8 @@ const CONFIDENCE_LABELS = {
 };
 
 const FIELD_DISPLAY_NAMES = {
-  'demo_title': 'Demo Title', 'description_without_gid': 'Description',
+  'demo_title': 'Demo Title', 'journey_stage_suggestion': 'Journey Stage',
+  'description_without_gid': 'Description',
   'description_for_seo': 'SEO Description', 'language_suggestions': 'Language',
   'seo_keywords': 'SEO Keywords', 'vertical_suggestion': 'Vertical',
   'event_or_project_suggestion': 'Event/Project', 'primary_product_suggestion': 'Primary Product',
@@ -1347,13 +2099,64 @@ function highlightEmptyRequired() {
   CREATOR_REQUIRED_FIELDS.forEach(function(id) {
     const el = document.getElementById(id);
     if (!el) return;
-    if (!el.value) {
+    if (!el.value || el.value.trim() === '') {
       el.classList.add('needs-input');
     } else {
       el.classList.remove('needs-input');
     }
   });
+  highlightPathSpecificRequired();
   updateDistChannelHighlight();
+}
+
+function highlightPathSpecificRequired() {
+  // Path-specific required fields
+  const arcadeOnlyRequired = ['primaryTopic', 'contentType', 'descriptionForSeo', 'seoKeywords'];
+  const youtubeOnlyRequired = ['youtubeFormat', 'youtubeChannel'];
+
+  if (!window._isYouTube) {
+    // Arcade mode: highlight arcade-only required fields
+    arcadeOnlyRequired.forEach(function(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!el.value || el.value.trim() === '') {
+        el.classList.add('needs-input');
+      } else {
+        el.classList.remove('needs-input');
+      }
+    });
+    // Remove highlighting from YouTube-only fields
+    youtubeOnlyRequired.forEach(function(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('needs-input');
+    });
+  } else {
+    // YouTube mode: highlight YouTube-only required fields
+    youtubeOnlyRequired.forEach(function(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!el.value || el.value.trim() === '') {
+        el.classList.add('needs-input');
+      } else {
+        el.classList.remove('needs-input');
+      }
+    });
+    // Remove highlighting from arcade-only required fields
+    arcadeOnlyRequired.forEach(function(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('needs-input');
+    });
+  }
+
+  // CTA links: 1+ required for Arcade, optional for YouTube
+  const ctaLink1 = document.getElementById('ctaLink1');
+  if (ctaLink1) {
+    if (!window._isYouTube && (!ctaLink1.value || ctaLink1.value.trim() === '')) {
+      ctaLink1.classList.add('needs-input');
+    } else {
+      ctaLink1.classList.remove('needs-input');
+    }
+  }
 }
 
 function attachRequiredFieldListeners() {
@@ -1361,12 +2164,18 @@ function attachRequiredFieldListeners() {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener('input', function() {
-      if (el.value) el.classList.remove('needs-input');
-      else el.classList.add('needs-input');
+      if (el.value && el.value.trim() !== '') {
+        el.classList.remove('needs-input');
+      } else {
+        el.classList.add('needs-input');
+      }
     });
     el.addEventListener('change', function() {
-      if (el.value) el.classList.remove('needs-input');
-      else el.classList.add('needs-input');
+      if (el.value && el.value.trim() !== '') {
+        el.classList.remove('needs-input');
+      } else {
+        el.classList.add('needs-input');
+      }
     });
   });
 }
@@ -1435,13 +2244,19 @@ function showReviewBanner(fieldConfidence) {
     if (!reverseMap[draftKey]) reverseMap[draftKey] = elId;
   });
 
-  // Build compact confidence summary
-  let summaryHtml = '<strong style="color:#3c4043;">Draft confidence:</strong> ';
+  // Build AI suggestions summary - show field counts, preserve confidence data
+  let summaryHtml = '<strong style="color:#3c4043;">AI suggestions to review:</strong> ';
   const parts = [];
-  if (counts.high) parts.push('<span style="color:#16a34a">' + counts.high + ' high</span>');
-  if (counts.medium) parts.push('<span style="color:#d97706">' + counts.medium + ' medium</span>');
-  if (counts.low) parts.push('<span style="color:#dc2626">' + counts.low + ' low</span>');
-  summaryHtml += parts.join(' &middot; ');
+  const totalToReview = counts.medium + counts.low;
+  if (totalToReview > 0) {
+    const fieldText = totalToReview === 1 ? 'field to review' : 'fields to review';
+    parts.push('<span style="color:#f59e0b">' + totalToReview + ' ' + fieldText + '</span>');
+  }
+  if (parts.length === 0 && counts.high) {
+    summaryHtml = '<strong style="color:#3c4043;">AI suggestions:</strong> <span style="color:#5f6368">Review all fields before submitting</span>';
+  } else {
+    summaryHtml += parts.join(' &middot; ');
+  }
 
   confidenceSummary.innerHTML = summaryHtml;
 
@@ -1512,13 +2327,21 @@ function populateFormFromDraft(draft) {
 
   let combinedDescription = draft.description_without_gid || draft.description_with_gid || '';
   if (Array.isArray(draft.tour_highlights) && draft.tour_highlights.length > 0) {
-    combinedDescription += '\n\nThe tour highlights:\n';
+    const highlightsLabel = (window._isYouTube || window._isArcadeVideo) ? '\n\nThe video covers:\n' : '\n\nThe tour highlights:\n';
+    combinedDescription += highlightsLabel;
     combinedDescription += draft.tour_highlights.map(function(h) { return '- ' + h; }).join('\n');
   }
   document.getElementById('descriptionWithoutGid').value = combinedDescription;
   document.getElementById('descriptionForSeo').value = draft.description_for_seo || '';
 
-  setMultiSelectValues('language', draft.language_suggestions || []);
+  // For YouTube: preserve API language if it was successfully mapped to an available option
+  // Fall back to AI suggestions if API language was unmappable or missing
+  // For Arcade: always use AI language suggestions
+  const currentLanguages = getMultiSelectValues('language');
+  const hasApiLanguage = window._isYouTube && currentLanguages.length > 0;
+  if (!hasApiLanguage) {
+    setMultiSelectValues('language', draft.language_suggestions || []);
+  }
 
   const ctaLinks = Array.isArray(draft.cta_link_suggestions) ? draft.cta_link_suggestions : [];
   document.getElementById('ctaLink1').value = ctaLinks[0] ? ctaLinks[0].label + ': ' + ctaLinks[0].url : '';
@@ -1527,6 +2350,8 @@ function populateFormFromDraft(draft) {
 
   document.getElementById('seoKeywords').value = Array.isArray(draft.seo_keywords)
     ? draft.seo_keywords.join(', ') : '';
+
+  setSelectValue('journeyStage', draft.journey_stage_suggestion);
 
   setSelectValue('primaryProduct', draft.primary_product_suggestion);
   setMultiSelectValues('otherProducts', draft.other_products_suggestion || []);
@@ -1543,6 +2368,7 @@ function populateFormFromDraft(draft) {
     ? draft.confidence_notes.join('\n') : '';
 
   toggleOtherFields();
+  toggleTaxonomyMappingNotes();
   updateWordCounts();
 
   clearConfidenceMarks();
@@ -1562,13 +2388,22 @@ function populateFormFromDraft(draft) {
       if (isGenerating) return;
       const extractedGuide = getEditedExtractedGuide();
 
+      // Collect additional context for Arcade AI Video
+      const additionalContext = window._isArcadeVideo
+        ? (document.getElementById('additionalContext')?.value || '').trim()
+        : '';
+
       isGenerating = true;
       const genBtn = document.getElementById('generateButton');
       if (genBtn) { genBtn.disabled = true; genBtn.textContent = 'Generating...'; }
       setStatus('generateStatus', 'Generating draft...', 'This may take a few seconds.');
 
 try {
-  const data = await apiPost('/api/generate', { extractedGuide });
+  const payload = { extractedGuide };
+  if (additionalContext) {
+    payload.additionalContext = additionalContext;
+  }
+  const data = await apiPost('/api/generate', payload);
 
   currentAiMeta = {
     modelUsed: data.modelUsed || '',
@@ -1578,9 +2413,22 @@ try {
 
         const draft = data.draft;
 
-        setSelectValue('contentType', 'Technical Walkthrough');
+        // Content Type optional for YouTube and Arcade AI Videos (AI suggestion), default Technical Walkthrough for Arcade Demos
+        if (!window._isYouTube && !window._isArcadeVideo) {
+          setSelectValue('contentType', 'Technical Walkthrough');
+        } else if (draft.content_type_suggestion) {
+          setSelectValue('contentType', draft.content_type_suggestion);
+        } else {
+          setSelectValue('contentType', '');
+        }
         document.getElementById('contentTypeOther').value = '';
-        setSelectValue('quarter', getCurrentQuarter());
+
+        // Preserve extracted YouTube published quarter (leave blank if unavailable), use current quarter for Arcade
+        if (window._isYouTube) {
+          setSelectValue('quarter', currentExtractedGuide?.youtubePublishedQuarter || '');
+        } else {
+          setSelectValue('quarter', getCurrentQuarter());
+        }
         document.getElementById('languageOther').value = '';
         document.getElementById('primaryProductOther').value = '';
         document.getElementById('otherProductsOther').value = '';
@@ -1600,11 +2448,23 @@ try {
         document.getElementById('aiDraftFeedbackSection').style.display = 'block';
 
         window._isYouTube = !!(currentExtractedGuide && currentExtractedGuide.isYouTube);
+        window._isArcadeVideo = !!(currentExtractedGuide && currentExtractedGuide.isArcadeVideo);
 
-        if (window._isYouTube && extractedGuide.youtubeDuration) {
-          document.getElementById('duration').value = extractedGuide.youtubeDuration;
+        if (window._isYouTube) {
+          // For YouTube: use API duration if available, leave blank otherwise
+          document.getElementById('duration').value = extractedGuide.youtubeDuration || '';
           document.getElementById('duration').readOnly = true;
+        } else if (window._isArcadeVideo) {
+          // For Arcade AI Video: preserve actual duration from extraction
+          if (currentExtractedGuide.arcadeVideoDuration) {
+            document.getElementById('duration').value = formatDuration_(currentExtractedGuide.arcadeVideoDuration);
+            document.getElementById('duration').readOnly = true;
+          } else {
+            document.getElementById('duration').value = '';
+            document.getElementById('duration').readOnly = false;
+          }
         } else {
+          // For Interactive Demo: estimate from step count
           document.getElementById('duration').readOnly = false;
           const stepCount = (currentExtractedGuide && currentExtractedGuide.steps && currentExtractedGuide.steps.length)
             || (currentExtractedGuide && currentExtractedGuide.stepTexts && currentExtractedGuide.stepTexts.length)
@@ -1622,6 +2482,9 @@ try {
           formSection.style.display = 'block';
         }
 
+        // Restore the AI-generated draft banner (in case a prior attempt failed)
+        showAiDraftNotice();
+
         highlightEmptyRequired();
         attachRequiredFieldListeners();
 
@@ -1631,7 +2494,44 @@ try {
           'success'
         );
       } catch (err) {
-        setStatus('generateStatus', err.message, 'error');
+        let errorMessage = err.message || 'Draft generation failed';
+        let stage = 'Unknown';
+
+        // Identify failure stage for Arcade AI Video
+        if (window._isArcadeVideo) {
+          if (errorMessage.includes('MP4 download failed') || errorMessage.includes('download')) {
+            stage = 'Video download';
+          } else if (errorMessage.includes('upload') || errorMessage.includes('Gemini File API')) {
+            stage = 'Gemini upload';
+          } else if (errorMessage.includes('processing') || errorMessage.includes('timeout')) {
+            stage = 'Video processing';
+          } else if (errorMessage.includes('analysis') || errorMessage.includes('Gemini API')) {
+            stage = 'Video analysis';
+          }
+
+          if (stage !== 'Unknown') {
+            errorMessage = `Draft generation failed at: ${stage}\n\n${errorMessage}\n\nThe metadata form below is ready for manual entry.`;
+          }
+
+          // Clear stale AI draft/confidence state and replace the AI banner
+          clearAiDraftState();
+          showManualEntryNotice();
+
+          // Preserve asset classification and available source metadata
+          document.getElementById('assetType').value = 'AI Video';
+          document.getElementById('aiVideoSubtype').value = 'Arcade AI Video';
+          if (currentExtractedGuide.arcadeVideoDuration) {
+            document.getElementById('duration').value = formatDuration_(currentExtractedGuide.arcadeVideoDuration);
+            document.getElementById('duration').readOnly = true;
+          }
+
+          // Open form
+          document.getElementById('formSection').style.display = 'block';
+          highlightEmptyRequired();
+          attachRequiredFieldListeners();
+        }
+
+        setStatus('generateStatus', errorMessage, 'error');
       } finally {
         isGenerating = false;
         const genBtn = document.getElementById('generateButton');
@@ -1793,6 +2693,19 @@ async function submitForReview() {
   if (isSubmitting) return;
 
   const form = collectFormData();
+
+  // Reject stale draft: source URL must match extracted asset
+  const currentUrl = document.getElementById('arcadeUrl').value.trim();
+  const extractedUrl = currentExtractedGuide?.sourceUrl || '';
+  if (currentUrl && extractedUrl && currentUrl !== extractedUrl) {
+    setStatus(
+      'submitStatus',
+      'The source URL has changed since extraction. Please extract the current URL before submitting.',
+      'error'
+    );
+    return;
+  }
+
   const validation = validateForm(form);
 
   if (validation.missing.length) {

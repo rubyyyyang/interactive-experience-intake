@@ -1,7 +1,26 @@
 # Apps Script Version Status
 
-**Date:** 2026-11-06  
-**Time:** 2:10 PM (after clasp push at 2:03 PM)
+> **Current status: 2026-12-23** — see the block immediately below. The sections further down (dated 2026-11-06) are retained as a historical snapshot and describe version 63, not the current state.
+
+## Current Status (2026-12-23) — Content Classification & Terminology Hardening (Phase 2)
+
+**Scope**: Backend-driven 3-label classification for the Status Tracker (`classifyStatusTrackerLabel_()`: Interactive Demo / Video Demo / YouTube), badge renders `contentLabel`; duplicate YouTube writer (`Code_YouTubeWriter_Corrected.js`) excluded from upload; `detectYouTubeFormat_` call-signature fix in `Code.js`; record-identity (Global ID) guard in `submitCreatorResponse`. Paired with the Hub repository's terminology/classification work.
+
+**Git Status**:
+- Merged: ❌ No
+- Branch: `feat/phase2-youtube-integration` (base commit 0b885f7) — **changes pushed to DEV from the local working tree; not yet committed or merged**
+
+**DEV Deployment**:
+- Status: ✅ Pushed to DEV HEAD (`clasp push`), 2026-12-23 ~22:33 PST
+- Apps Script Project ID: `13DEk6NBZ-BPZ9MFPoKH_V-4is6EWKKSgJnoQf3JoIZZR0Epulo4UihCE`
+- DEV endpoint: `@HEAD` (`AKfycbyW_N668oLpaWMzrR1OXlYh9hTZ6Av33nCtegYUJAw`, serves `/dev`)
+- Files changed: `Code.js`, `IA_StatusTracker.js`, `StatusTracker.html` (16 files uploaded total; `Code_YouTubeWriter_Corrected.js` excluded via `.claspignore`)
+- Verification before push: full `npm test` suite passing; `node -c` clean on modified `.js` files
+- Manual DEV browser acceptance: ⏸️ Pending
+
+**Team Testing / Production Deployment**:
+- Status: ❌ Not deployed — no new version created; Team Testing (`@62`) and Production (`@55`, or current) versioned deployments are unchanged
+- Blocked on: Team Testing validation + explicit human approval per [docs/deployment-runbook.md](docs/deployment-runbook.md) (no version creation / no prod deploy this pass)
 
 ---
 

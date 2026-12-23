@@ -35,3 +35,26 @@ docs/ai-monitoring-plan.md
 /playwright/.cache/
 /playwright/.auth/
 /playwright/.profile/
+
+# Deployment backups and verification working directories (local only)
+/.deployed-head-backup/
+/.deployment-verification/
+/.verify-*/
+
+# Root-level temporary reports / handoffs (real docs live under docs/)
+/.pr-description-update.md
+/.pr11-review-readiness.md
+/deployment-instructions.md
+/PHASE*.md
+/MILESTONE*.md
+
+# Obsolete duplicate / instrumented runtime kept locally but never deployed
+/Code_YouTubeWriter_Corrected.js
+/IA_StatusTracker_Instrumented.js
+
+# One-off DEV console diagnostics kept locally but never deployed
+/check-target-environment.js
+/check-webhook-target.js
+/check-production-rowcount.js
+/measure-production-dataset.js
+/performance-instrumentation.js
