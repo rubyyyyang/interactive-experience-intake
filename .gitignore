@@ -51,3 +51,10 @@ docs/ai-monitoring-plan.md
 # Obsolete duplicate / instrumented runtime kept locally but never deployed
 /Code_YouTubeWriter_Corrected.js
 /IA_StatusTracker_Instrumented.js
+
+# One-off DEV console diagnostics kept locally but never deployed
+/check-target-environment.js
+/check-webhook-target.js
+/check-production-rowcount.js
+/measure-production-dataset.js
+/performance-instrumentation.js
