@@ -1,26 +1,33 @@
 # Apps Script Version Status
 
-> **Current status: 2026-12-23** — see the block immediately below. The sections further down (dated 2026-11-06) are retained as a historical snapshot and describe version 63, not the current state.
+> **Current status: 2026-12-24** — see the block immediately below. The sections further down (dated 2026-11-06) are retained as a historical snapshot and describe version 63, not the current state.
 
-## Current Status (2026-12-23) — Content Classification & Terminology Hardening (Phase 2)
+## Current Status (2026-12-24) — Phase 2 YouTube Integration + Record-Identity Guard (Released to Production)
 
-**Scope**: Backend-driven 3-label classification for the Status Tracker (`classifyStatusTrackerLabel_()`: Interactive Demo / Video Demo / YouTube), badge renders `contentLabel`; duplicate YouTube writer (`Code_YouTubeWriter_Corrected.js`) excluded from upload; `detectYouTubeFormat_` call-signature fix in `Code.js`; record-identity (Global ID) guard in `submitCreatorResponse`. Paired with the Hub repository's terminology/classification work.
+**Scope**: Phase 2 YouTube integration; backend-driven 3-label Status Tracker classification (Interactive Demo / Video Demo / YouTube); record-identity (`sourceRepository` + `Number`) guard across the lifecycle backend and Status Tracker UI; YouTube UI corrections; release-scope cleanup. Paired with the Hub repository's terminology/classification release (Hub v165).
 
 **Git Status**:
-- Merged: ❌ No
-- Branch: `feat/phase2-youtube-integration` (base commit 0b885f7) — **changes pushed to DEV from the local working tree; not yet committed or merged**
+- Merged: ✅ Yes — PR #16 squash-merged to `origin/main` as `78e7404`.
+- `origin/main` runtime matches the accepted, DEV-verified release runtime (verified: `git diff` of `origin/main` against the DEV-verified branch is empty across all runtime files).
 
 **DEV Deployment**:
-- Status: ✅ Pushed to DEV HEAD (`clasp push`), 2026-12-23 ~22:33 PST
+- Status: ✅ Current — DEV `@HEAD` serves the released runtime.
 - Apps Script Project ID: `13DEk6NBZ-BPZ9MFPoKH_V-4is6EWKKSgJnoQf3JoIZZR0Epulo4UihCE`
 - DEV endpoint: `@HEAD` (`AKfycbyW_N668oLpaWMzrR1OXlYh9hTZ6Av33nCtegYUJAw`, serves `/dev`)
-- Files changed: `Code.js`, `IA_StatusTracker.js`, `StatusTracker.html` (16 files uploaded total; `Code_YouTubeWriter_Corrected.js` excluded via `.claspignore`)
-- Verification before push: full `npm test` suite passing; `node -c` clean on modified `.js` files
-- Manual DEV browser acceptance: ⏸️ Pending
 
-**Team Testing / Production Deployment**:
-- Status: ❌ Not deployed — no new version created; Team Testing (`@62`) and Production (`@55`, or current) versioned deployments are unchanged
-- Blocked on: Team Testing validation + explicit human approval per [docs/deployment-runbook.md](docs/deployment-runbook.md) (no version creation / no prod deploy this pass)
+**Production Deployment**:
+- Status: ✅ Deployed — **version 75**.
+- Production deployment ID: `AKfycby41BSoZbpLqdkdRG5B5hvdr7-c1KT-TaCw9_WV3_Q0ag13oe_CjHt-JUIDeHzdSTAg` (stable `/exec` URL; updated in place to v75 — the deployment ID is unchanged from prior releases).
+- Verified via `clasp deployments`: two active deployments — `@HEAD` (DEV) and `@75` (Production, ID above).
+
+**Rollback reference**:
+- Current production: **v75** on deployment `AKfycby41BSo…dSTAg`.
+- To roll back: in the Apps Script editor, **Deployments → Manage deployments**, edit the Production deployment and point it back to the previous working version. Confirm the exact prior version in Manage deployments history before rolling back (the last version this log recorded prior to v75 was v55). Per [docs/deployment-runbook.md](docs/deployment-runbook.md): reverting code does **not** undo spreadsheet writes.
+
+**Cross-app links** (verified 2026-12-24):
+- Intake → Hub (`Code.js`): production branch resolves to the Hub production deployment `AKfycbw-i5dN…F5COgsw` (`/exec`). ✅
+- Hub → Intake (`DiscoveryWebApp.js`): production branch resolves to this Intake production deployment `AKfycby41BSo…dSTAg` (`/exec`). ✅
+- ⚠️ Follow-up (pre-existing; **not** introduced by this release): the static "The Interact Hub (internal only)" publishing link in `Index.html` points to deployment `AKfycbzc6w3O8r…` rather than the current Hub production deployment `AKfycbw-i5dN…F5COgsw` that every other reference uses. Present since the repository baseline (commit #1). Verify whether it still resolves and align it in a future runtime change (out of scope for this documentation-only closeout).
 
 ---
 
