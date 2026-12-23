@@ -18,3 +18,15 @@ playwright-report/**
 .deployed-head-backup/**
 .deployment-verification/**
 .verify-*/**
+
+# Diagnostic / instrumentation scripts — NOT part of the deployable runtime.
+# IA_StatusTracker_Instrumented.js in particular redefines getRequestMasterData_()
+# and would collide with the authoritative IA_StatusTracker.js in Apps Script's
+# shared global scope. The check-* / measure-* / performance-* scripts are
+# one-off measurement utilities. Keep them in the repo but never upload them.
+IA_StatusTracker_Instrumented.js
+performance-instrumentation.js
+check-production-rowcount.js
+check-target-environment.js
+check-webhook-target.js
+measure-production-dataset.js
